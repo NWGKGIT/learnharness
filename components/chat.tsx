@@ -4,10 +4,10 @@ import { createContext, Fragment, useCallback, useEffect, useLayoutEffect, useMe
 import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { LessonControls } from "./lesson-controls";
-import { ExerciseWorkspace } from "./exercise-workspace";
+import { ExerciseWorkspace, type ExerciseSubmissionStatus } from "./exercise-workspace";
 import { LessonNavigation } from "./lesson-navigation";
 import { LessonPlan } from "./lesson-plan";
-import { lessonPlan, lessonPlanStatuses, type LessonSession } from "@/src/core";
+import { lessonPlan, lessonPlanStatuses, userFacingTextOf, type LessonSession } from "@/src/core";
 import { usePlugins } from "./plugins";
 import { PluginSubmissionRunner, SubmissionModelEpoch, type SubmissionAttempt } from "./plugin-submission-runner";
 import { submissionImages, type BuiltinSubmissionCapture, type PrepareBuiltinSubmission, type PrepareThinkingSubmission, type PreparePluginQuestionSubmission, type PreparePluginProblemSubmission } from "./plugin-submission-adapters";
@@ -328,7 +328,7 @@ export function Chat({
 	const submissionMounted = useRef(true);
 	useEffect(() => { submissionMounted.current = true; return () => { submissionMounted.current = false; submissionRunner.dispose(); }; }, [submissionRunner]);
 	useEffect(() => () => submissionRunner.dispose(), [surfaceTarget, submissionRunner]);
-	const inputViewReader = useRef<(() => PluginSessionViewInput) | null>(null) as SessionInputViewReader;
+	const inputViewReader = useRef<SessionInputViewReader>({ current: null }).current;
 	const [, refreshViewContext] = useState(0);
 	const notifyViewChanged = useCallback(() => { if (submissionMounted.current) refreshViewContext(value => value + 1); }, []);
 	inputViewReader.changed = notifyViewChanged;
@@ -934,12 +934,7 @@ export function Chat({
 	// Voice dictation (STT wave, 2026-09-17): finals append at the end of
 	// the current text (the page owns the separator, dictate-flush style);
 	// interims ghost in the stats bar's middle slot next to the meter.
-	// TAB CYCLES THE CHAT'S FIELDS (owner, keyboard round 2026-10-06):
-	// reading-thinking → the active dock's field → the composer, in
-	// visual order, forward-only with wrap; Tab from anywhere else
-	// focuses the first live field (navigate IN). Gathered from live
-	// DOM at event time — the docks mount and unmount, refs would go
-	// stale. The quiz dock's rows↔thinking claim never reaches here.
+	// The field-cycle shortcut follows the live docks in visual order.
 	const cycleChatFields = useCallback((): readonly HTMLElement[] => {
 		const pick = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
 		return [
@@ -1241,6 +1236,23 @@ export function Chat({
 	const [planOpen, setPlanOpen] = useState(false);
 	const [lessonSession, setLessonSession] = useState<LessonSession | null>(null);
 	const [codeOpen, setCodeOpen] = useState(false);
+	const [exerciseSubmissionStatus, setExerciseSubmissionStatus] = useState<ExerciseSubmissionStatus | null>(null);
+	const submitExercise = useCallback(async (text: string, retry: boolean, accepted: () => void, settled: () => void) => {
+		if (retry) {
+			// A lost acknowledgment can leave the submission saved in the chat.
+			const record = await readRecord({ adoption: "none" });
+			if (record?.messages.some(message => message.role === "user" && userFacingTextOf(message.content).includes(text))) {
+				accepted();
+				settled();
+				return true;
+			}
+			if (!record || record.turnInFlight || busyRef.current) {
+				settled();
+				return false;
+			}
+		}
+		return send({ type: "text", text }, accepted, undefined, settled);
+	}, [readRecord, send]);
 	// Real plan presence — gates the marginalia's clickable flank. A JSX
 	// element is always truthy; gating on the node alone mounted a phantom
 	// (invisible, clickable) button in the bottom-right whenever a question
@@ -1630,6 +1642,10 @@ export function Chat({
 			{isLearningLesson && lessonSession && <LessonNavigation session={lessonSession} onOpen={() => setPlanOpen(true)} />}
 			<div className="flex min-w-0 flex-1 flex-col">
 				{isLearningLesson && <LessonControls chatId={chatId} onSession={setLessonSession} busy={busy || compacting} onContinue={(text) => { void send({ type: "text", text }); }} />}
+				{isLearningLesson && <div className={exerciseSubmissionStatus ? "flex items-center gap-3 border-b px-4 py-2 text-xs" : undefined}>
+					<span role="status">{exerciseSubmissionStatus?.text}</span>
+					{exerciseSubmissionStatus?.retry && <button type="button" className="underline" onClick={exerciseSubmissionStatus.retry}>Retry sending</button>}
+				</div>}
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
 				    bottom outline (border-b border-border) matches the one that
@@ -1727,7 +1743,7 @@ export function Chat({
 						</button>
 </Hint>
 					)}
-					{isLearningLesson && <button type="button" onClick={() => setCodeOpen((open) => !open)} className="lh-no-drag rounded border px-2 py-1 text-xs">Code workspace</button>}
+					{isLearningLesson && <button type="button" aria-expanded={codeOpen} aria-controls={codeOpen ? "exercise-workspace" : undefined} onClick={() => setCodeOpen((open) => !open)} className="lh-no-drag rounded border px-2 py-1 text-xs">Code workspace</button>}
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
 					    flight, vanishes when the graph is off. Click → the exact
@@ -2237,7 +2253,7 @@ export function Chat({
 				<AbortTurnDialog mode={abortAsk} onClose={closeAbortAsk} onConfirm={confirmAbort} busy={busy} />
 				</div>
 			</div>
-			{isLearningLesson && codeOpen && <ExerciseWorkspace lessonId={chatId} busy={busy || compacting} onClose={() => setCodeOpen(false)} onSubmit={(text) => { void send({ type: "text", text }); }} />}
+			{isLearningLesson && <ExerciseWorkspace key={chatId} lessonId={chatId} open={codeOpen} busy={busy || compacting} onClose={() => setCodeOpen(false)} onSubmit={submitExercise} onSubmissionStatus={setExerciseSubmissionStatus} />}
 		</div>
 		</CitationActionsContext.Provider>
 		</JobsContext.Provider>
@@ -2519,9 +2535,9 @@ export function DockOverlay({
 	const readingInputRef = useRef<HTMLDivElement>(null);
 	const ownsDock = !!pending || !!pluginQuestion || unreadablePlugin || !!practice;
 	const initialPendingRef = useRef(pendingId);
-	const nativeViewReader = useRef<(() => NativeQuestionViewState) | null>(null) as ViewReaderRef<NativeQuestionViewState>;
-	const practiceViewReader = useRef<(() => string) | null>(null) as ViewReaderRef<string>;
-	const customViewReader = useRef<(() => { available: boolean }) | null>(null) as ViewReaderRef<{ available: boolean }>;
+	const nativeViewReader = useRef<ViewReaderRef<NativeQuestionViewState>>({ current: null }).current;
+	const practiceViewReader = useRef<ViewReaderRef<string>>({ current: null }).current;
+	const customViewReader = useRef<ViewReaderRef<{ available: boolean }>>({ current: null }).current;
 	nativeViewReader.changed = practiceViewReader.changed = customViewReader.changed = viewReader?.changed;
 
 	// Teach-question ARRIVAL state, applied during render — BEFORE the

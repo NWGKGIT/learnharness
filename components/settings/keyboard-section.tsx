@@ -21,6 +21,7 @@ import { useOptionalInteractionLayers } from "../interaction-layers";
 import { isInteractionScopeEligible } from "../plugin-input-focus";
 import {
 	KEYBOARD_ACTIONS,
+	bindingForAction,
 	eventBinding,
 	formatBinding,
 	loadOverrides,
@@ -89,6 +90,10 @@ export function KeyboardSection() {
 			if (e.key === "Control" || e.key === "Meta" || e.key === "Alt" || e.key === "Shift") return;
 			const binding = eventBinding(e);
 			if (!binding) return;
+			if (binding === "tab" || binding === "shift+tab") {
+				setRebindError("Tab and Shift+Tab are reserved for navigating controls.");
+				return;
+			}
 			const next = nextOverrides(loadOverrides(), rebinding, binding);
 			if (rebinding.startsWith("plugin:")) {
 				if (!isPluginShortcutBinding(binding)) { setRebindError("Use a Mod/Alt chord or function key. Escape, Tab and Enter are reserved."); return; }
@@ -127,7 +132,7 @@ export function KeyboardSection() {
 						<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">{label}</p>
 						<div className="flex flex-col gap-2">
 							{actions.map((def) => {
-								const effective = overrides[def.id] ?? def.binding;
+								const effective = bindingForAction(def.id, overrides);
 								return (
 									<SettingsRow
 										key={def.id}

@@ -228,7 +228,8 @@ for (const hook of ["absent", "pass"] as const) for (const field of ["thinking",
 	if (field === "reading") { await pressQuestionKey("Enter", { ctrlKey: true }); assert.equal(f.state.sent.length, 1, "the reserved host chord still submits from reading"); }
 	assert.deepEqual(calls, hook === "pass" ? ["Escape"] : []);
 	if (field === "none") {
-		await pressQuestionKey("Tab"); assert.equal(document.activeElement, editor, "Tab re-enters the existing local editor chain");
+		const tab = await pressQuestionKey("Tab");
+		assert.equal(tab.defaultPrevented, false, "Tab can traverse controls outside the editor");
 	}
 });
 

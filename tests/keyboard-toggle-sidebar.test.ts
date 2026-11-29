@@ -51,10 +51,13 @@ describe("the ⌘B chain — keypress → binding → action → event", () => {
 	});
 });
 
-describe("the thinking pill suffix — ⇧⇥ via the registry", () => {
-	it("shift+tab uses the platform's modifier label and maps to cycle-thinking", () => {
-		assert.equal(actionForBinding("shift+tab"), "cycle-thinking");
-		assert.equal(formatBinding("shift+tab"), IS_MAC ? "⇧⇥" : "Shift+⇥");
+describe("the composer shortcuts", () => {
+	it("reserves Tab for focus and exposes the new shortcuts through the registry", () => {
+		assert.equal(actionForBinding("tab"), undefined);
+		assert.equal(actionForBinding("shift+tab"), undefined);
+		assert.equal(actionForBinding("alt+shift+j"), "cycle-fields");
+		assert.equal(actionForBinding("alt+shift+k"), "cycle-thinking");
+		assert.equal(formatBinding("alt+shift+k"), IS_MAC ? "⌥⇧K" : "Alt+Shift+K");
 	});
 });
 

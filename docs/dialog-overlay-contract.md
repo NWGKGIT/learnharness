@@ -34,17 +34,12 @@ Tooltips do not own interaction layers or intercept Escape. They remain associat
 their owning modal so their paint, hover/focus behavior and accessibility relationships
 remain valid above its frame.
 
-### Tab: no native navigation
+### Tab and focus navigation
 
-Native browser Tab and Shift+Tab navigation is disabled, including in dialogs and popups.
-Explicit application bindings still apply within their eligible scope:
-
-- Plain Tab invokes the configured forward field-cycle action or question-choice row/thinking action.
-- Shift+Tab invokes the thinking-level cycle.
-- Shortcut rebinding can record Tab as a binding candidate.
-
-Modal focus scopes do not add boundary looping. Covered fields and thinking controls
-cannot receive these actions. Native-default prevention does not suppress target handlers.
+Tab and Shift+Tab use native focus order, with boundary looping in the active modal.
+Focused widgets can consume editing keys within their own scope. Tab and Shift+Tab are
+reserved in the shortcut recorder. The composer-field and thinking-level shortcuts
+default to Alt+Shift+J and Alt+Shift+K and still respect interaction ownership.
 
 ### Settings fields: Escape retains and commits
 
@@ -77,7 +72,7 @@ Explicit initial-focus targets take precedence. Otherwise a modal focuses:
 3. Its accessible boundary or painted frame, not the close action.
 
 Disabled, read-only, hidden and inactive controls are ineligible. Headerless surfaces do
-not focus non-rendering `display: contents` wrappers. This does not enable native Tab.
+not focus non-rendering `display: contents` wrappers.
 
 Closing a child returns focus to its eligible invoking element in the resumed parent.
 Detached, disabled, hidden or superseded targets cannot steal focus; if the invoker is
@@ -169,8 +164,7 @@ accessibility isolation, nested scroll isolation and host-owned portals/backdrop
 Leaf-first dismissal replaces stock capture-phase Escape dismissal. Passive tooltips use
 Popper/Presence without registering an interaction owner.
 
-Escape ownership is observed before routing unconsumed events after leaf handlers. Native
-Tab defaults are prevented without stopping propagation. Find, Enter submission,
+Escape ownership is observed before routing unconsumed events after leaf handlers. Find, Enter submission,
 model/thinking shortcuts and fallback Escape actions use eligible interaction owners.
 Close outcomes distinguish closed, blocked, handled-without-closing and pending; pending
 cancellation never authorizes deferred stack traversal.

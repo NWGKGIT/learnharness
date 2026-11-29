@@ -11,7 +11,8 @@ in-app cheat sheet. See [Getting started](getting-started.md) for setup.
 | Toggle dictation | Mod+D |
 | Open settings | Mod+, |
 | Model selector | Mod+K |
-| Cycle thinking level | Shift+Tab |
+| Cycle thinking level | Alt+Shift+K |
+| Cycle composer fields | Alt+Shift+J |
 | Toggle sessions sidebar | Mod+B |
 | Search sessions | Mod+Shift+F |
 | Graph view | Mod+G |
@@ -28,7 +29,7 @@ such as **?** and **F2** do not fire while typing; modifier shortcuts still do.
 Reset, and Reset all controls. Overrides are stored on this device in
 localStorage (`lh:keymap`), not in the learning-data settings file. Contextual
 question keys are shown as **Fixed — part of this screen**, not rebindable.
-Tab and Esc also have dedicated handling outside ordinary registry dispatch.
+Tab and Shift+Tab are reserved for focus navigation. Escape follows the active surface.
 
 ## Keyboard layouts
 
@@ -46,13 +47,10 @@ handling; this is not a guarantee for every OS/IME or layout-specific key.
 
 ## Focus and Esc
 
-- **Tab** does not use the browser's normal focus traversal. On composer-bearing
-  pages it cycles the live text fields forward, wrapping to the first. In a
-  session the order is reading-thinking → active dock fields → composer,
-  including only fields currently mounted. From elsewhere it enters the first
-  field. The expanded select-question dock has its own rows↔thinking cycle below.
-- **Shift+Tab** cycles the model's thinking level, including while typing; it is
-  not backward focus traversal. Connection dialogs can own their own Tab trap.
+- **Tab** and **Shift+Tab** move forward and backward through controls. An open
+  modal keeps focus inside it. A focused editor can handle Tab for editing.
+- **Alt+Shift+J** cycles the current composer fields, including the active dock
+  fields. **Alt+Shift+K** cycles the thinking level, including while typing.
 - **Esc** acts on the active field or topmost surfaced layer first: for example,
   leave a field, dismiss a menu/dialog, or close Find. Handlers claim the event
   so one Esc does not also act on lower layers. With no layer claiming it, the
@@ -85,7 +83,7 @@ fallback Esc cancellation.
 
 ## Question dock
 
-While a select question is expanded and active:
+With an answer row focused in an expanded select question:
 
 - **↑/↓** walk answer rows: options first, then **I don't know** (quiz) or
   **Other…** (ask). The walk stops at either end; it does not wrap.
@@ -93,9 +91,7 @@ While a select question is expanded and active:
   picks a single-select option. Selecting Other focuses its input; Space on an
   already selected Other row deselects it without erasing its text.
 - **←/→** adjust quiz confidence through its stops, except on **I don't know**.
-- **Tab** toggles between the thinking field and walked (or first) answer row.
-  Focus follows the arrow walk while in the rows. The confidence slider is not
-  part of this cycle. **Shift+Tab** remains the thinking-level shortcut.
+- **Tab** and **Shift+Tab** move through the question controls in focus order.
 - Arrows and Space keep their text-editing meaning in typing fields; Alt/Ctrl/⌘
   combinations do not walk the dock. In Other, **Esc** leaves the input but
   keeps the answer selected.

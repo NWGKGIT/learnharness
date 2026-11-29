@@ -187,6 +187,34 @@ const REGION_LABEL_MAX_WIDTH = 220; // screen px
 const REGION_LABEL_MAX_LINES = 3;
 const REGION_LABEL_LINE_HEIGHT = 1.3;
 
+interface RegionLabelBounds {
+	id: string;
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+export function visibleRegionLabels(bounds: readonly RegionLabelBounds[], preferred: readonly string[]): Set<string> {
+	const visible: RegionLabelBounds[] = [];
+	const placed = new Set<string>();
+	const preferredIds = new Set(preferred);
+	const byId = new Map(bounds.map(label => [label.id, label]));
+	function place(label: RegionLabelBounds) {
+		if (placed.has(label.id) || visible.some(other =>
+			label.left < other.right && label.right > other.left && label.top < other.bottom && label.bottom > other.top
+		)) return;
+		visible.push(label);
+		placed.add(label.id);
+	}
+	for (const id of preferredIds) {
+		const label = byId.get(id);
+		if (label) place(label);
+	}
+	for (const label of bounds) if (!preferredIds.has(label.id)) place(label);
+	return placed;
+}
+
 /** Wrap one region label: word-wise first (session names), then
  *  char-wise for words alone wider than the max (long file paths — the
  *  node-label discipline), capped at maxLines. Overflow folds into the
@@ -661,7 +689,9 @@ export class GraphCanvasRenderer {
 	/** World rect the bitmap covers (drawImage target coords). */
 	private regionRect: { minX: number; minY: number; w: number; h: number } | null = null;
 	/** Region labels: cluster centroid + hue, computed at splat build. */
-	private regionMeta: { id: string; label: string | null; lines: string[] | null; cx: number; cy: number; hue: number }[] = [];
+	private regionMeta: { id: string; label: string | null; lines: string[] | null; width: number; cx: number; cy: number; hue: number }[] = [];
+	private clusterByNode = new Map<string, string>();
+	private selectedNodeId: string | null = null;
 	private regionTuning: RegionTuning = DEFAULT_REGION_TUNING;
 	private physicsTuning: PhysicsTuning = DEFAULT_PHYSICS_TUNING;
 	/** Gravity center for the live sim (graph bbox centroid at setData). */
@@ -768,6 +798,8 @@ export class GraphCanvasRenderer {
 	// ── Public API ──
 
 	setData(data: CanvasData): void {
+		this.clusterByNode.clear();
+		for (const cluster of data.clusters) for (const nodeId of cluster.members) this.clusterByNode.set(nodeId, cluster.id);
 		this.data = data;
 		this.nodeById = new Map(data.nodes.map((n) => [n.id, n]));
 		let minX = Infinity;
@@ -874,8 +906,19 @@ export class GraphCanvasRenderer {
 			REGION_LABEL_MAX_LINES,
 			(s) => ctx.measureText(s).width,
 		);
+		if (changed) {
+			for (const region of this.regionMeta) {
+				if (labels.has(region.id)) region.width = Math.max(0, ...(region.lines ?? []).map(line => ctx.measureText(line).width));
+			}
+		}
 		ctx.font = prevFont;
 		if (changed) this.markDirty();
+	}
+
+	setSelectedNode(nodeId: string | null): void {
+		if (nodeId === this.selectedNodeId) return;
+		this.selectedNodeId = nodeId;
+		this.markDirty();
 	}
 
 	setVisible(visible: ReadonlySet<string> | null): void {
@@ -1433,6 +1476,7 @@ export class GraphCanvasRenderer {
 					cy: sumY / members,
 					hue: clusterHue(cluster.id),
 					lines: null,
+					width: 0,
 				});
 			}
 		});
@@ -1451,6 +1495,7 @@ export class GraphCanvasRenderer {
 				rm.lines = rm.label
 					? wrapRegionLabel(rm.label, REGION_LABEL_MAX_WIDTH, REGION_LABEL_MAX_LINES, (s) => ctx.measureText(s).width)
 					: null;
+				rm.width = Math.max(0, ...(rm.lines ?? []).map(line => ctx.measureText(line).width));
 			}
 			ctx.font = prevFont;
 		}
@@ -1741,8 +1786,23 @@ export class GraphCanvasRenderer {
 			// Screen px ÷ k = world units — the lines stay evenly spaced
 			// at a constant on-screen pitch at any zoom.
 			const lineH = (settings.clusterLabelSize * REGION_LABEL_LINE_HEIGHT) / k;
+			const bounds: RegionLabelBounds[] = [];
+			for (const region of this.regionMeta) {
+				if (!region.lines?.length) continue;
+				const x = this.transform.applyX(region.cx);
+				const y = this.transform.applyY(region.cy);
+				const halfWidth = region.width / 2 + 4;
+				const halfHeight = region.lines.length * lineH * k / 2 + 3;
+				const label = { id: region.id, left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight };
+				if (label.right > 0 && label.bottom > 0 && label.left < w && label.top < h) bounds.push(label);
+			}
+			const preferred = [this.hoverId, this.selectedNodeId].flatMap(nodeId => {
+				const clusterId = nodeId === null ? undefined : this.clusterByNode.get(nodeId);
+				return clusterId === undefined ? [] : [clusterId];
+			});
+			const visible = visibleRegionLabels(bounds, preferred);
 			for (const rm of this.regionMeta) {
-				if (!rm.lines) continue;
+				if (!rm.lines || !visible.has(rm.id)) continue;
 				ctx.fillStyle = `hsla(${rm.hue}, 55%, ${data.colors.clusterLightness.label}%, 0.85)`;
 				const firstOffset = (-(rm.lines.length - 1) / 2) * lineH;
 				for (let i = 0; i < rm.lines.length; i++) {

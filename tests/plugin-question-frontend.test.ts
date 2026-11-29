@@ -59,7 +59,8 @@ describe("bounded plugin question frontend", () => {
 		const ime = event("Enter", { isComposing: true }); capturePluginQuestionKey(ime); assert.equal(pluginQuestionKeySuppressed(ime), true); assert.equal(ime.defaultPrevented, false); assert.equal(calls, 1);
 		capturePluginQuestionKey(event("Tab", { shiftKey: true })); assert.equal(calls, 1);
 		capturePluginQuestionKey(event("Enter", { ctrlKey: true })); assert.equal(submits, 1); assert.equal(calls, 1);
-		inside = false; capturePluginQuestionKey(event("Tab")); assert.equal(cycles, 1);
+		inside = false; const outsideTab = event("Tab"); capturePluginQuestionKey(outsideTab);
+		assert.equal(outsideTab.defaultPrevented, false); assert.equal(cycles, 0);
 		eligible = false; capturePluginQuestionKey(event("Enter")); assert.equal(calls, 1); off();
 	});
 	for (const hook of ["absent", "pass"] as const) it(`${hook} key hook delegates Enter submission and Shift+Enter editing to host defaults`, () => {

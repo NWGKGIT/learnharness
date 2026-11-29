@@ -213,10 +213,10 @@ lives, not necessarily model destruction/reload/restart. No persistent draft for
 
 Host Enter submits; Shift+Enter edits a newline; reserved Cmd/Ctrl+Enter submits subject
 to readiness/IME. Offer plain Tab, Enter, Shift+Enter and Escape to the active eligible
-editor first. `handled` claims once; omission/`pass` uses host defaults. Tab uses the
-private host field chain, not browser traversal. Unhandled Escape moves to the next host
+editor first. `handled` claims once; omission/`pass` uses host defaults. Plain Tab can
+advance to the next host field, with native traversal at the end. Unhandled Escape moves to the next host
 field (or blurs an editor-only chain), claiming that event without also discarding or
-aborting. App shortcuts retain precedence, including Shift+Tab model-thinking cycling.
+aborting. App shortcuts retain precedence, including Alt+Shift+K model-thinking cycling.
 No public shortcut registry.
 
 Outside the editor, after focused-field/dictation/layer handling, Escape uses native

@@ -912,6 +912,7 @@ export function GraphView({
 	const cardRef = useRef<HTMLDivElement | null>(null);
 	const { resolvedMode, colors } = useAppearance();
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
+	const [graphLoadFailed, setGraphLoadFailed] = useState(false);
 	const [selected, setSelected] = useState<Selection | null>(null);
 	// The latest snapshot for the renderer's click callbacks (they are
 	// constructed once, so they read through this ref, never a closure).
@@ -1019,6 +1020,7 @@ export function GraphView({
 	}, [chainSelectOpen]);
 	useEffect(() => {
 		let cancelled = false;
+		setGraphLoadFailed(false);
 		const controller = new AbortController();
 		const loadGraph = async (): Promise<GraphSnapshot> => {
 			for (let attempt = 0; ; attempt++) {
@@ -1039,7 +1041,9 @@ export function GraphView({
 				if (!cancelled) setSnapshot(data);
 			})
 			.catch((err) => {
-				if (!cancelled) console.error("[graph] fetch failed:", err);
+				if (cancelled) return;
+				setGraphLoadFailed(true);
+				console.error("[graph] fetch failed:", err);
 			});
 		return () => {
 			cancelled = true;
@@ -1395,6 +1399,9 @@ export function GraphView({
 	useEffect(() => {
 		rendererRef.current?.setSettings(deferredSettings);
 	}, [deferredSettings, isEmpty]);
+	useEffect(() => {
+		rendererRef.current?.setSelectedNode(selected?.node.id ?? null);
+	}, [isEmpty, selected?.node.id]);
 
 	// Feed #3 — visibility: hidden nodes drop out of rendering, picking,
 	// hover, AND labels; edges drop when either endpoint is hidden.
@@ -1445,7 +1452,17 @@ export function GraphView({
 
 	return (
 		<div className="relative h-full w-full">
-			{isEmpty ? (
+			{snapshot === null ? (
+				<div className="flex h-full w-full flex-col items-center justify-center gap-3 px-4 text-center text-sm text-muted-foreground">
+					{graphLoadFailed ? <>
+						<p role="alert">Could not load the knowledge graph.</p>
+						<button type="button" className="rounded border px-3 py-1.5 text-foreground" onClick={() => {
+							setGraphLoadFailed(false);
+							setRefreshTick(tick => tick + 1);
+						}}>Retry</button>
+					</> : <p role="status">Loading knowledge graph…</p>}
+				</div>
+			) : isEmpty ? (
 				// The empty graph keeps the first action clear without zero-valued statistics.
 				<div className="flex h-full w-full items-center justify-center px-4">
 					<div className="flex flex-col items-center gap-3 text-center text-muted-foreground">

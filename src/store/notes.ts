@@ -68,7 +68,8 @@ export class NotesStore {
 		this.transaction(expected, () => {
 			const before = this.page(id); if (!before) throw new Error("Note not found");
 			if (content) content = normalizeNoteContent(content);
-			this.write(before, content ? { ...before, ...content, blocks:content.blocks, revision: before.revision + 1, updatedAt: new Date().toISOString() } : null, null, content ? reason : "Deleted by you");
+			const blocks = content?.blocks ?? (content?.body === before.body ? before.blocks : undefined);
+			this.write(before, content ? { ...before, ...content, blocks, revision: before.revision + 1, updatedAt: new Date().toISOString() } : null, null, content ? reason : "Deleted by you");
    this.normalizeExactPages();
 		});
 	}

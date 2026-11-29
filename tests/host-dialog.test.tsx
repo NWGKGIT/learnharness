@@ -163,13 +163,14 @@ it("resolves an app-root widget popup's modal ownership from its DOM anchor", as
 	assert.equal(popup.closest(".animated-overflow-frame"), null);
 });
 
-it("routes React leaf Escape before modal dismissal and still delivers prevented Tab", async () => {
+it("routes React leaf Escape before modal dismissal and leaves Tab available between controls", async () => {
 	const f = fixture();
 	let closes = 0;
 	const keys: string[] = [];
 	await f.render(<HostDialog open layerId="leaf-dialog" onClose={() => { closes++; return "blocked"; }}>
 		<h2 data-testid="leaf-heading">Heading</h2>
 		<input data-testid="leaf-input" onKeyDown={event => { keys.push(event.key); if (event.key === "Escape") event.preventDefault(); }} />
+		<button>Next control</button>
 	</HostDialog>);
 	const field = document.querySelector<HTMLElement>("[data-testid='leaf-input']")!;
 	async function key(target: HTMLElement, name: string) {
@@ -186,9 +187,8 @@ it("routes React leaf Escape before modal dismissal and still delivers prevented
 	await key(field, "Escape");
 	assert.equal(closes, 0);
 	const tab = await key(field, "Tab");
-	assert.equal(tab.defaultPrevented, true);
+	assert.equal(tab.defaultPrevented, false);
 	assert.deepEqual(keys, ["Escape", "Tab"]);
-	assert.ok(document.activeElement === field, "FocusScope does not loop or move focus on Tab");
 	const escape = await key(document.querySelector<HTMLElement>("[data-testid='leaf-heading']")!, "Escape");
 	assert.equal(closes, 1);
 	assert.equal(escape.defaultPrevented, true);

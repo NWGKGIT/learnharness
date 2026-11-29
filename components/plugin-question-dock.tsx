@@ -126,7 +126,11 @@ export function PluginQuestionDockContent({ viewReader, snapshot, chatId, draft,
 			// Escape leaves the focused editor on this event. A one-field
 			// chain must blur instead of wrapping straight back into the editor.
 			if (key === "Escape" && chain.length === 1) { if (active instanceof HTMLElement) active.blur(); return; }
-			const index = chain.findIndex(field => field.contains()); chain[(index + 1) % chain.length]!.focus();
+			const index = chain.findIndex(field => field.contains());
+			const next = key === "Tab" ? chain[index + 1] : chain[(index + 1) % chain.length];
+			if (!next) return false;
+			next.focus();
+			return true;
 		},
 	}), [controller, readingRef]);
 

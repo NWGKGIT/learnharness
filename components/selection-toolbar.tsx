@@ -156,7 +156,8 @@ export function SelectionToolbar({ viewport, actions }: { viewport: HTMLElement 
 		const focusToolbar = (event: KeyboardEvent) => {
 			const toolbar = toolbarRef.current;
 			if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
-			if (!toolbar || !eligible() || toolbar.contains(event.target as Node)) return;
+			const target = event.target;
+			if (!toolbar || !eligible() || !(target instanceof Node) || toolbar.contains(target) || (target !== document.body && !viewport.contains(target))) return;
 			const first = toolbar.querySelector<HTMLButtonElement>("button:not([disabled])");
 			if (!first) return;
 			event.preventDefault();

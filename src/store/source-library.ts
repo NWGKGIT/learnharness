@@ -27,6 +27,17 @@ export class SourceLibraryStore {
 		return next;
 	}
 	saveOriginal(id: string, data: Uint8Array) { this.db.prepare("INSERT INTO originals VALUES (?,?)").run(id, data); }
-	saveMaterial(id: string, material: LessonMaterial) { this.db.prepare("INSERT INTO lesson_material VALUES (?,?)").run(id, JSON.stringify(material)); }
+	linkLesson(goal: SourceGoal, lessonId: string, chatId: string, material: LessonMaterial, createSession: () => void) {
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			this.save({ ...goal, lessonIds: { ...goal.lessonIds, [lessonId]: chatId } }, goal.revision);
+			this.db.prepare("INSERT INTO lesson_material VALUES (?,?)").run(chatId, JSON.stringify(material));
+			createSession();
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
 	material(id: string): LessonMaterial | undefined { const row = this.db.prepare("SELECT body FROM lesson_material WHERE lesson_id=?").get(id); return row ? JSON.parse(String(row.body)) : undefined; }
 }
