@@ -104,6 +104,9 @@ test("reconciliation preserves conflicts, rejects stale work, and manual edits i
   assert.equal(store.pages().length,2);
   assert.throws(()=>store.reconcile({merges:[],aliases:[],reviews:[]},0),/Notes changed/);
   const page=pages.find(p=>p.blocks)!;
+  store.edit(page.id,{...content,title:"Renamed",body:page.body,conflicts:page.conflicts},store.revision());
+  assert.deepEqual(store.page(page.id)!.blocks,page.blocks);
+  assert.equal(store.page(page.id)!.title,"Renamed");
   store.edit(page.id,{...content,body:"Edited Markdown",conflicts:page.conflicts},store.revision());
   assert.equal(store.page(page.id)!.blocks,undefined);
   const revision=store.revision();store.normalizeExact(revision);assert.equal(store.revision(),revision);

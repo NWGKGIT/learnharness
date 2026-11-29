@@ -8,7 +8,7 @@ interface EditorKeyOwner {
 	contains(target: EventTarget | null): boolean;
 	key(key: PluginQuestionEditorKey): "handled" | "pass";
 	submit(): void;
-	cycle(key: "Tab" | "Escape"): void;
+	cycle(key: "Tab" | "Escape"): boolean | void;
 }
 let owner: EditorKeyOwner | null = null;
 export function ownPluginQuestionKeys(next: EditorKeyOwner): () => void {
@@ -23,7 +23,7 @@ export function composingQuestionKey(event: { isComposing?: boolean; keyCode?: n
 	const native = event.nativeEvent ?? event;
 	return native.isComposing === true || native.keyCode === 229;
 }
-/** Called after Escape ownership is snapshotted, before native Tab prevention. */
+/** Called after Escape ownership is snapshotted. */
 export function capturePluginQuestionKey(event: KeyboardEvent): void {
 	if (composingQuestionKey(event)) { composing.add(event); return; }
 	const current = owner;
@@ -31,15 +31,13 @@ export function capturePluginQuestionKey(event: KeyboardEvent): void {
 	const claim = () => { claimed.add(event); event.preventDefault(); };
 	// Reserved host submit works even in an arbitrary plugin editor subtree.
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey) { claim(); current.submit(); return; }
-	if (!current.contains(event.target)) {
-		if (event.key === "Tab" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) { claim(); current.cycle("Tab"); }
-		return;
-	}
+	if (!current.contains(event.target)) return;
 	if (event.metaKey || event.ctrlKey || event.altKey || (event.shiftKey && (event.key === "Tab" || event.key === "Escape"))) return;
 	const key = event.key === "Enter" && event.shiftKey ? "Shift+Enter" : event.key;
 	if (key !== "Tab" && key !== "Enter" && key !== "Shift+Enter" && key !== "Escape") return;
 	if (current.key(key) === "handled") { claim(); return; }
-	if (key === "Tab" || key === "Escape") { claim(); current.cycle(key); }
+	if (key === "Tab" && current.cycle(key)) claim();
+	if (key === "Escape") { claim(); current.cycle(key); }
 	// A missing hook or "pass" delegates to native host defaults: Enter
 	// submits, Shift+Enter keeps native editing without a second host submit.
 	if (key === "Enter") { claim(); current.submit(); }

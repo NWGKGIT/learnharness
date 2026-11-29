@@ -452,8 +452,8 @@ persist targets. `background` is `dimmed` (default tint/blur) or `opaque`.
 A surface can mark a synchronously mounted, visible focusable region with
 `data-plugin-initial-focus`. Existing eligible focus takes precedence, then the marker,
 then fields/headings/frame. No async autofocus retry or focus-on-update is promised.
-Shared modal/menu/Escape/focus ownership follows the [interaction contract](dialog-overlay-contract.md);
-Tab/Shift+Tab do not become browser focus navigation. See the [surface contract](plugin-session-extension-contract.md#8-public-surface-contract)
+Shared modal/menu/Escape/focus ownership follows the [interaction contract](dialog-overlay-contract.md).
+See the [surface contract](plugin-session-extension-contract.md#8-public-surface-contract)
 for lifetime, stacking, close and return-focus rules.
 
 ### Dedicated settings

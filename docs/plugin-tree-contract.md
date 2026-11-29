@@ -91,8 +91,7 @@ A thin root-local adapter uses the private pure `components/tree-navigation.ts` 
 mechanically extracted from `chain-navigation.ts`; native exports alias it while the
 native hook, metadata and event policy remain unchanged. Nested widget roots navigate
 independently. This adds no autofocus, Find/search handling, global handler, public
-keyboard-controller API or new props. **The app-wide Tab policy is unchanged in every
-context**: no Tab exception or native Tab browser-focus promise is introduced.
+keyboard-controller API or new props. Tab and Shift+Tab follow the shared focus policy.
 
 ## Lifecycle and updates
 

@@ -217,10 +217,8 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 		[chatId, models, save, saveChat],
 	);
 
-	// Shortcut seams (keyboard wave A): ⌘K opens the model menu (the
-	// universal command convention); Shift+Tab cycles the thinking level
-	// up the ladder (wrapping) — the owner's replacement for browser
-	// tab-focus. Both work from any focus, including mid-typing.
+	// Model and thinking shortcuts also work from the active input scope
+	// while the user is typing.
 	useEffect(() => {
 		const onOpenPicker = () => {
 			if (!isInputShortcutScopeEligible(containerRef.current, interactions)) return;
@@ -284,9 +282,6 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 				>{effectiveId ? prettyModel(effectiveId) : "—"}</ModelPickerPill>
 			</Hint>
 			<Hint
-				// "Thinking" + its real shortcut via the registry (owner interlude
-				// 2026-09-25): ⇧⇥ cycles the level, so "Thinking (⇧⇥)" —
-				// rebind-live like every Hint suffix.
 				label="Thinking"
 				action="cycle-thinking"
 				side="bottom"

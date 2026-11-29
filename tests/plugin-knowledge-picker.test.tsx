@@ -649,7 +649,7 @@ it("disposing a public origin while its picker is open cleans up owned content w
 	} finally { await f.dispose(); }
 });
 
-it("Tab retains native-default prevention and never cycles into covered composer fields", async () => {
+it("native Tab and the explicit composer shortcut both respect the open picker", async () => {
 	const f = await fixture({ withKeyboard: true });
 	try {
 		await click(f, "practice-props-chip");
@@ -658,8 +658,10 @@ it("Tab retains native-default prevention and never cycles into covered composer
 			const event = new f.dom.window.Event("keydown", { bubbles: true, cancelable: true });
 			Object.assign(event, { key: "Tab", shiftKey });
 			await act(async () => { search.dispatchEvent(event); });
-			assert.equal(event.defaultPrevented, true); assert.equal(document.activeElement, search);
+			assert.equal(event.defaultPrevented, false);
 		}
+		await act(async () => { window.dispatchEvent(new f.dom.window.CustomEvent("lh:kbd-cycle-fields")); });
+		assert.notEqual(document.activeElement, document.querySelector("#background-composer"));
 		await click(f, "chain-table-close");
 		await act(async () => { window.dispatchEvent(new f.dom.window.CustomEvent("lh:kbd-cycle-fields")); });
 		assert.equal(document.activeElement, document.querySelector("#background-composer"), "the existing explicit binding still works after dismissal");

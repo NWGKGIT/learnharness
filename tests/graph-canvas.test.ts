@@ -19,6 +19,7 @@ import {
 	fitTransform,
 	labelAlpha,
 	pickNearest,
+	visibleRegionLabels,
 	wrapRegionLabel,
 	zoomRatioOf,
 	LABELS_FADE_RATIO,
@@ -31,6 +32,16 @@ import {
 	REGION_BITMAP_OPTIONS,
 	REGION_BLUR_LADDER,
 } from "../src/core/render-settings.ts";
+
+test("overlapping cluster labels yield to a selected or hovered cluster", () => {
+	const labels = [
+		{ id: "first", left: 0, right: 50, top: 10, bottom: 30 },
+		{ id: "overlapping", left: 45, right: 90, top: 15, bottom: 35 },
+		{ id: "separate", left: 20, right: 90, top: 50, bottom: 60 },
+	];
+	assert.deepEqual([...visibleRegionLabels(labels, [])], ["first", "separate"]);
+	assert.deepEqual([...visibleRegionLabels(labels, ["overlapping", "first"])], ["overlapping", "separate"]);
+});
 
 describe("zoomRatioOf (the sigma-compatible camera ratio)", () => {
 	test("1 at fit zoom, smaller when zoomed in, larger when zoomed out", () => {

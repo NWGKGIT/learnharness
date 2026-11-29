@@ -6,8 +6,7 @@
  * user-editable key map without touching any component.
  *
  * Design (owner-approved plan):
- * - Tab is DEAD: browser tab-focus navigation is abandoned entirely. Tab
- *   does nothing; Shift+Tab alone cycles the thinking level.
+ * - Tab and Shift+Tab navigate focus unless a focused widget handles them.
  * - Esc is a layered dismiss: topmost popover (each popover stopPropagation's
  *   its own Esc) → dictation stop → abort in-flight turn.
  * - The key map persists overrides in localStorage (`lh:keymap`, overrides
@@ -23,6 +22,7 @@ export type KeyAction =
 	| "toggle-dictation"
 	| "open-model-picker"
 	| "cycle-thinking"
+	| "cycle-fields"
 	| "toggle-sidebar"
 	| "sessions-search"
 	| "jump-graph"
@@ -30,7 +30,6 @@ export type KeyAction =
 	| "rename-session"
 	| "cheat-sheet"
 	| "find"
-	| "question-focus"
 	| "question-next-row"
 	| "question-prev-row"
 	| "question-pick-row"
@@ -59,7 +58,8 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	{ id: "toggle-dictation", label: "Toggle dictation", scope: "global", binding: "mod+d" },
 	{ id: "open-settings", label: "Open settings", scope: "global", binding: "mod+," },
 	{ id: "open-model-picker", label: "Model selector", scope: "global", binding: "mod+k" },
-	{ id: "cycle-thinking", label: "Cycle thinking level", scope: "global", binding: "shift+tab" },
+	{ id: "cycle-thinking", label: "Cycle thinking level", scope: "global", binding: "alt+shift+k" },
+	{ id: "cycle-fields", label: "Cycle composer fields", scope: "global", binding: "alt+shift+j" },
 	{ id: "toggle-sidebar", label: "Toggle sessions sidebar", scope: "global", binding: "mod+b" },
 	{ id: "sessions-search", label: "Search sessions", scope: "global", binding: "mod+shift+f" },
 	// (The Alt+↑/↓/↵ session cycle was RETIRED, owner 2026-10-10: barely
@@ -78,7 +78,6 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	// The question dock's row machine (wave B) — displayOnly: the dock owns
 	// the keys while a question is expanded; the registry never dispatches
 	// them, so bare arrows stay free everywhere else.
-	{ id: "question-focus", label: "Question · focus thinking ↔ rows", scope: "chat", binding: "tab", displayOnly: true },
 	// (The model-menu entries — "walk results" ↑/↓, "pick result" ↵ — were
 	// REMOVED, owner 2026-10-10: obvious in-field menu navigation, never
 	// dispatched, never rebindable — not settings material. The menu's own
@@ -130,7 +129,7 @@ export function effectiveKeymap(): Map<string, KeyAction> {
 	const map = new Map<string, KeyAction>();
 	for (const def of KEYBOARD_ACTIONS) {
 		if (def.displayOnly) continue; // surface-owned, never dispatched
-		const binding = overrides[def.id] ?? def.binding;
+		const binding = bindingForAction(def.id, overrides);
 		if (typeof binding === "string" && binding) map.set(binding, def.id);
 	}
 	return map;
@@ -142,11 +141,11 @@ export function actionForBinding(binding: string): KeyAction | undefined {
 }
 
 /** The effective (override-aware) binding for one action — display use. */
-export function bindingForAction(id: KeyAction): string {
-	const overrides = loadOverrides();
+export function bindingForAction(id: KeyAction, overrides = loadOverrides()): string {
 	const def = KEYBOARD_ACTIONS.find((a) => a.id === id);
 	if (!def) return "";
-	return overrides[id] ?? def.binding;
+	const override = overrides[id];
+	return override === "tab" || override === "shift+tab" ? def.binding : override ?? def.binding;
 }
 
 /**
@@ -196,8 +195,7 @@ export function kbdEventForAction(action: KeyAction): string {
 }
 
 /** True when the event lands in a typing surface (input, textarea, or a
- *  contentEditable). In one, only mod/alt combos (and Tab, which types
- *  nothing) may fire — bare keys belong to the field (typing, caret). */
+ *  contentEditable). In one, only mod/alt shortcuts may fire. */
 export function isTypingSurface(e: KeyboardEvent): boolean {
 	const target = e.target as HTMLElement | null;
 	if (!target) return false;

@@ -142,7 +142,7 @@ function OpenHostDialog({
 	return createPortal(
 		<InteractionLayerOwner.Provider value={layer.id}>
 			<RemoveScroll enabled={layer.active} forwardProps>
-				<FocusScope asChild loop={false} trapped={layer.active}
+				<FocusScope asChild loop={layer.active} trapped={layer.active}
 					onMountAutoFocus={event => { event.preventDefault(); }}
 					onUnmountAutoFocus={event => { event.preventDefault(); }}>
 					<div ref={boundaryRef} role="dialog" tabIndex={-1}

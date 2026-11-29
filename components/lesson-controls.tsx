@@ -4,32 +4,47 @@ import Link from "next/link";
 import type { LessonSession, LessonAction } from "@/src/core";
 
 const labels = { "quick-check": "Quick check", outline: "Lesson outline", explanation: "Explanation", grill: "Grill", "review-gaps": "Review gaps", complete: "Complete" };
+
+async function readLesson(chatId: string): Promise<LessonSession> {
+	const response = await fetch(`/api/lessons/${chatId}`, { cache: "no-store" });
+	if (!response.ok) throw new Error("Could not load lesson progress");
+	return (await response.json()).session;
+}
+
 export function LessonControls({ chatId, busy, onContinue, onSession }: { chatId: string; busy: boolean; onContinue: (text: string) => void; onSession: (session: LessonSession) => void }) {
 	const [session, setSession] = useState<LessonSession | null>(null);
 	const [error, setError] = useState("");
 	const [saving, setSaving] = useState(false);
+	function applySession(next: LessonSession) {
+		setSession(current => current?.id === next.id && current.revision >= next.revision ? current : next);
+	}
+	useEffect(() => { if (session) onSession(session); }, [onSession, session]);
 	useEffect(() => {
 		let active = true;
 		const refresh = async () => {
 			try {
-				const response = await fetch(`/api/lessons/${chatId}`);
-				if (!response.ok) throw new Error("Could not load lesson progress");
-				const data = await response.json();
-				if (active) { setSession(data.session); onSession(data.session); }
+				const next = await readLesson(chatId);
+				if (active) applySession(next);
 			} catch (e) { if (active) setError(String(e)); }
 		};
 		void refresh();
 		const timer = busy ? setInterval(() => void refresh(), 1500) : undefined;
 		return () => { active = false; clearInterval(timer); };
-	}, [chatId, busy, onSession]);
+	}, [chatId, busy]);
 	async function act(action: LessonAction, text: string) {
 		if (!session || saving || busy) return;
 		setSaving(true); setError("");
 		try {
 			const response = await fetch(`/api/lessons/${chatId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: session.revision, action }) });
 			const data = await response.json();
+			if (response.status === 409) {
+				const next = await readLesson(chatId);
+				applySession(next);
+				setError(next.revision !== session.revision ? "Lesson progress changed. Choose an action for the current phase." : data.error);
+				return;
+			}
 			if (!response.ok) throw new Error(data.error);
-			setSession(data.session); onSession(data.session); onContinue(text);
+			applySession(data.session); onContinue(text);
 		} catch (e) { setError(e instanceof Error ? e.message : "Could not update lesson"); }
 		finally { setSaving(false); }
 	}

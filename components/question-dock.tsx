@@ -480,17 +480,10 @@ function QuestionDockForm({
 	   walk stops at the last row). Space acts on the walked row exactly
 	   like a click (multi toggles, single displaces; Other also focuses
 	   its input for typing), Enter submits once an answer exists.
-	   Tab toggles FOCUS between the thinking field and the answer rows
-	   (owner round 3) — nothing else; Shift+Tab is NOT ours (the global
-	   thinking-level cycle owns it). Two guards keep native behavior
-	   intact: keys from a TYPING SURFACE keep their meaning (arrows move
-	   the caret, space types), and modifier combos are never ours
-	   (Alt+arrows cycle sessions — they must not ALSO walk the rows).
-	   The listener is document-level and lives only while the dock is
-	   expanded — collapsed, the bar's native Enter expands it. */
+	   The dock keeps arrow, Space and Enter handling on answer rows.
+	   Tab and Shift+Tab follow the page's focus order. */
 	const [kbdIdx, setKbdIdx] = useState<number | null>(null);
 	const otherInputRef = useRef<HTMLDivElement>(null);
-	const thinkingRef = useRef<HTMLDivElement>(null);
 	// One row past the options is the trailing row: quiz → don't-know,
 	// ask → Other (a question never has both). Text mode (ask/explain)
 	// has no rows — the composer IS the answer surface.
@@ -518,70 +511,30 @@ function QuestionDockForm({
 		}
 	};
 
-	// Focus the walked row's focusable element — the Other row is a div,
-	// so its inline input is the focus target there.
 	const focusRow = (idx: number) => {
-		const row = rootRef.current?.querySelector(`[data-kbdrow="${idx}"]`) as HTMLElement | null;
-		if (!row) return;
-		const el = (row.querySelector("input, [data-file-path-input]") as HTMLElement | null) ?? row;
-		el.focus();
+		rootRef.current?.querySelector<HTMLElement>(`[data-kbdrow="${idx}"]`)?.focus();
 	};
 
 	useEffect(() => {
 		if (!active || rowCount === 0) return;
 		const onKeyDown = (e: KeyboardEvent) => {
-			// Tab is already default-prevented by provider capture; do not
-			// treat that as a claim. Eligibility, not focus alone, owns rows.
-			if (!isInteractionScopeEligible(rootRef.current, controller)) return;
 			const t = e.target as HTMLElement | null;
-			// A TYPING field is where keys mean text (owner round 4): the
-			// thinking/answer fields, search boxes, renames — never a range
-			// input, whose focus after a click or drag must not kill the
-			// arrow cycling. Everywhere else the arrows act.
-			const typing =
-				!!t &&
-				((t.tagName === "INPUT" && (t as HTMLInputElement).type !== "range") ||
-					t.tagName === "TEXTAREA" ||
-					t.isContentEditable);
-			// Alt/Cmd/Ctrl combos are never ours (Alt+arrows cycle sessions
-			// globally — they must not ALSO walk the question rows).
-			const modded = e.altKey || e.metaKey || e.ctrlKey;
-			// Plain Tab toggles focus: rows → thinking. The confidence
-			// slider takes NO focus at all (owner, UI round 2026-10-01) —
-			// global ←/→ own its keyboard, so it never joins the chain.
-			// Shift+Tab falls through (the global thinking-level cycle owns
-			// it), so the shift check matters.
-			if (e.key === "Tab" && !e.shiftKey && !modded) {
-				e.preventDefault();
-				e.stopPropagation();
-				if (t?.closest?.("[data-kbdrow]")) thinkingRef.current?.focus();
-				else {
-					const idx = kbdIdx ?? 0;
-					setKbdIdx(idx);
-					focusRow(idx);
-				}
-				return;
-			}
-			// Keys from a typing surface keep their meaning (arrows move
-			// the caret, space types).
-			if (typing || modded) return;
+			if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || !isInteractionScopeEligible(rootRef.current, controller)) return;
+			const row = t?.closest?.<HTMLElement>("[data-kbdrow]");
+			if (!row || !rootRef.current?.contains(row) || t?.matches("input, textarea, [contenteditable]")) return;
+			const focusedIndex = Number(row.dataset.kbdrow);
 			if (e.key === "ArrowDown") {
 				e.preventDefault();
-				const next = Math.min((kbdIdx ?? -1) + 1, rowCount - 1);
+				const next = Math.min(focusedIndex + 1, rowCount - 1);
 				setKbdIdx(next);
-				// Focus follows the walk while the user is IN the rows (Tab
-				// put them there) so focused and walked never diverge.
-				if (t?.closest?.("[data-kbdrow]")) focusRow(next);
+				focusRow(next);
 			} else if (e.key === "ArrowUp") {
 				e.preventDefault();
-				const next = Math.max((kbdIdx ?? rowCount) - 1, 0);
+				const next = Math.max(focusedIndex - 1, 0);
 				setKbdIdx(next);
-				if (t?.closest?.("[data-kbdrow]")) focusRow(next);
+				focusRow(next);
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-				// Global confidence cycling (owner, UI round 2026-10-01): the
-				// SAME pattern as ↑/↓ over the rows — works wherever focus
-				// sits, no click-in, no focus ring. Dead on "I don't know"
-				// (the slider grays out and nothing is sent).
+				// On quiz rows, left/right adjust confidence for the answer.
 				if (kind !== "quiz" || sel.dontKnow) return;
 				e.preventDefault();
 				setConfIdx((i) =>
@@ -591,11 +544,10 @@ function QuestionDockForm({
 					),
 				);
 			} else if (e.key === " ") {
-				if (kbdIdx === null) return; // plain Space keeps scrolling the page
 				e.preventDefault();
-				kbdAct(kbdIdx);
+				kbdAct(focusedIndex);
 			} else if (e.key === "Enter") {
-				if (kbdIdx === null || !canSubmit) return;
+				if (!canSubmit) return;
 				e.preventDefault();
 				submit();
 			}
@@ -654,7 +606,7 @@ function QuestionDockForm({
 									data-kbdrow={i}
 									onClick={() => toggle(i)}
 									className={cn(
-										"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
+										"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
 										isSel ? "border-primary bg-accent" : "hover:bg-accent/50",
 										i === kbdIdx && !isSel && "ring-1 ring-border bg-accent/40",
 									)}
@@ -702,7 +654,7 @@ function QuestionDockForm({
 								className={cn(
 									// Option-row layout + radio circle (owner); the dashed
 									// outline stays — this is the deliberate non-answer.
-									"flex items-start gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-sm outline-none transition-colors",
+								"flex items-start gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
 									sel.dontKnow ? "border-primary text-foreground" : "text-muted-foreground",
 									kbdIdx === optionCount && !sel.dontKnow && "ring-1 ring-border bg-accent/40",
 								)}
@@ -727,9 +679,10 @@ function QuestionDockForm({
 								aria-checked={sel.otherSelected}
 								data-testid="other-option"
 								data-kbdrow={optionCount}
+								tabIndex={0}
 								onClick={selectOther}
 								className={cn(
-									"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
+								"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
 									sel.otherSelected ? "border-primary bg-accent" : "border-dashed hover:bg-accent/50",
 									kbdIdx === optionCount && !sel.otherSelected && "ring-1 ring-border bg-accent/40",
 								)}
@@ -937,7 +890,6 @@ function QuestionDockForm({
 						/>
 					) : (
 						<PathInput
-							ref={thinkingRef}
 							value={thinking}
 							onValueChange={(value) => {
 								thinkingTextRef.current = value;

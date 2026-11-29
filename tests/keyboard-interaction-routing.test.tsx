@@ -95,20 +95,20 @@ it("one Escape closes only the cheat sheet's original owner and cannot reach abo
 	} finally { window.removeEventListener("lh:kbd-abort-turn", onAbort); }
 });
 
-it("Shift+Tab resolves a portaled plugin origin, while rebinding still receives and claims prevented Tab", async () => {
-	const f = fixture(); let thinking = 0, candidates = 0, fields = 0;
-	await f.render(<><Shortcuts /><div data-testid="plugin"><button data-testid="anchor" /></div><div data-testid="popup"><input data-testid="search" onKeyDown={event => {
-		if (event.key === "Tab" && !event.shiftKey) { candidates++; event.stopPropagation(); }
-	}} /></div></>);
+it("the thinking shortcut resolves its portaled plugin origin and leaves Tab for traversal", async () => {
+	const f = fixture(); let thinking = 0, fields = 0;
+	await f.render(<><Shortcuts /><div data-testid="plugin"><button data-testid="anchor" /></div><div data-testid="popup"><input data-testid="search" /></div></>);
 	const off = claimPluginInputFocus(get("plugin"), { cycleThinking: () => { thinking++; } });
 	const remove = f.addLayer("popup", "popup", get("popup"), get("anchor"));
 	const onFields = () => { fields++; }; window.addEventListener("lh:kbd-cycle-fields", onFields);
 	try {
 		get("search").focus();
 		const shiftTab = await f.key(get("search"), "Tab", { shiftKey: true });
-		assert.equal(shiftTab.defaultPrevented, true); assert.equal(thinking, 1); assert.equal(f.focus(), get("search"));
+		assert.equal(shiftTab.defaultPrevented, false); assert.equal(thinking, 0);
 		const tab = await f.key(get("search"), "Tab");
-		assert.equal(tab.defaultPrevented, true); assert.equal(candidates, 1); assert.equal(fields, 0);
+		assert.equal(tab.defaultPrevented, false); assert.equal(fields, 0);
+		const thinkingKey = await f.key(get("search"), "K", { code: "KeyK", altKey: true, shiftKey: true });
+		assert.equal(thinkingKey.defaultPrevented, true); assert.equal(thinking, 1); assert.equal(f.focus(), get("search"));
 	} finally { window.removeEventListener("lh:kbd-cycle-fields", onFields); off(); remove(); }
 });
 
@@ -167,14 +167,18 @@ it("portaled plugin popup retains only its own model/thinking input profile, nev
 	} finally { offCore(); offPlugin(); remove(); }
 });
 
-it("question's visible plain-Tab row/thinking cycle survives native Tab prevention, but does nothing behind a modal", async () => {
+it("question rows keep Arrow navigation and leave Tab available without reaching a covered dock", async () => {
 	const f = fixture();
 	await f.render(<><QuestionDock toolName="quiz" toolCallId="q" input={{ question: "Pick", options: [{ label: "Yes", value: "yes" }, { label: "No", value: "no" }], correctAnswer: "yes", explanation: "Yes" }} expanded onExpand={() => {}} onSubmit={() => {}} dictationClaim={false} /><div data-testid="modal" tabIndex={-1} /></>);
-	const first = await f.key(document.body, "Tab"); assert.equal(first.defaultPrevented, true);
-	assert.ok(f.focus().closest("[data-kbdrow]"));
-	await f.key(f.focus(), "Tab"); assert.ok(f.focus().closest("[data-testid='thinking-field']"));
+	const first = document.querySelector<HTMLElement>("[data-kbdrow='0']")!;
+	first.focus();
+	assert.equal((await f.key(first, "Tab")).defaultPrevented, false);
+	assert.equal((await f.key(first, "Tab", { shiftKey: true })).defaultPrevented, false);
+	assert.equal((await f.key(first, "ArrowDown")).defaultPrevented, true);
+	assert.equal(f.focus().getAttribute("data-kbdrow"), "1");
 	const remove = f.addLayer("modal", "modal", get("modal")); get("modal").focus();
-	await f.key(get("modal"), "Tab"); assert.equal(f.focus(), get("modal"));
+	assert.equal((await f.key(first, "ArrowDown")).defaultPrevented, false);
+	assert.equal(f.focus(), get("modal"));
 	remove();
 });
 

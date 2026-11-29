@@ -353,7 +353,6 @@ export function createInteractionLayers() {
 			// a foreground must not expose the background to the same key.
 			snapshotEscape(event);
 			capturePluginQuestionKey(event);
-			if (event.key === "Tab") event.preventDefault();
 		},
 		getEventOwner(event: KeyEvent): InteractionLayer | null { return snapshotEscape(event).owner; },
 		isEscapeOwned(event: KeyEvent): boolean {
@@ -407,7 +406,7 @@ export function InteractionLayersProvider({ children }: { children: ReactNode })
 		const capture = (event: KeyboardEvent) => controller.captureKeyDown(event);
 		const bubble = (event: KeyboardEvent) => { if (event.key === "Escape") controller.dispatchEscape(event); };
 		const focus = () => controller.observeFocus();
-		// Capture observes original ownership. Native Tab prevention never stops propagation.
+	// Capture observes original ownership before leaf handlers act.
 		window.addEventListener("keydown", capture, true);
 		document.addEventListener("keydown", bubble);
 		document.addEventListener("focusin", focus, true);

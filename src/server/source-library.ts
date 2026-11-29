@@ -7,10 +7,11 @@ import { ingestSource } from "./source-ingestion.ts";
 import { generateSourceRoadmap } from "../agent/source-roadmap.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
+import { slotsConfigured } from "../core/settings.ts";
 import { stores } from "./stores.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
-import { refreshConnectionCatalog } from "./model-catalog.ts";
+import { refreshConnectionCatalog, validateChatSettings } from "./model-catalog.ts";
 import { createLessonSession } from "../core/learning-session.ts";
 import { learningWorkspace } from "./learning-workspace.ts";
 import type { LessonMaterial } from "../core/source-library.ts";
@@ -21,10 +22,25 @@ const library = () => instance ??= new SourceLibraryStore(filename);
 const globalState = globalThis as typeof globalThis & { sourceRoadmapJobs?: Set<string> };
 const jobs = globalState.sourceRoadmapJobs ??= new Set<string>();
 export function lessonSourceMaterial(id: string) { return instance || existsSync(filename) ? library().material(id) : undefined; }
+function linkedLessonChat(chatId: string | undefined) {
+	const chat = chatId ? stores.chatStore.getChat(chatId) : null;
+	return chat && learningWorkspace().get(chat.id) ? chat : null;
+}
+function sourceGoals(store: SourceLibraryStore) {
+	return store.list().map(goal => {
+		const linkedLessons: [string, string][] = [];
+		const restartLessonIds: string[] = [];
+		for (const [lessonId, chatId] of Object.entries(goal.lessonIds)) {
+			if (linkedLessonChat(chatId)) linkedLessons.push([lessonId, chatId]);
+			else restartLessonIds.push(lessonId);
+		}
+		return { ...goal, lessonIds: Object.fromEntries(linkedLessons), restartLessonIds };
+	});
+}
 export function sourceLibrarySnapshot() {
 	const store = library();
 	for (const goal of store.list()) if (goal.status === "generating" && !jobs.has(goal.id)) store.save({ ...goal, status: "failed", message: "Generation was interrupted. Generate the roadmap again." }, goal.revision);
-	return Response.json({ goals: store.list() });
+	return Response.json({ goals: sourceGoals(store) });
 }
 const actionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("create"), title: z.string().trim().min(1).max(2000) }),
@@ -32,7 +48,7 @@ const actionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("remove"), id: z.string(), revision: z.number().int(), sourceId: z.string() }),
 	z.object({ action: z.literal("generate"), id: z.string(), revision: z.number().int() }),
 	z.object({ action: z.literal("lock"), id: z.string(), revision: z.number().int() }),
-	z.object({ action: z.literal("start"), id: z.string(), revision: z.number().int(), lessonId: z.string(), mode: z.enum(["guided", "strict"]) }),
+	z.object({ action: z.literal("start"), id: z.string(), revision: z.number().int(), lessonId: z.string(), mode: z.enum(["guided", "strict"]).optional() }),
 ]);
 export async function sourceLibraryAction(request: Request) {
 	try {
@@ -42,21 +58,38 @@ export async function sourceLibraryAction(request: Request) {
 			raw = { action: "add", id: form.get("id"), revision: Number(form.get("revision")) };
 		} else raw = await request.json();
 		const input = actionSchema.parse(raw); const store = library();
-		if (input.action === "create") { const goal = store.create(input.title); return Response.json({ goals: store.list(), selected: goal.id }); }
+		if (input.action === "create") { const goal = store.create(input.title); return Response.json({ goals: sourceGoals(store), selected: goal.id }); }
 		let goal = store.get(input.id);
 		if (goal.revision !== input.revision) throw new Error("Goal changed. Reload before trying again.");
 		if (input.action === "start") {
 			if (!goal.lockedAt || !goal.roadmap) throw new Error("Lock the sources and roadmap before starting a lesson.");
-			const existing = goal.lessonIds[input.lessonId]; if (existing) return Response.json({ chatId: existing, prompt: stores.chatStore.getChat(existing)?.messages.length ? undefined : `Teach me the locked roadmap lesson ${input.lessonId} for ${goal.title}.` });
 			const item = goal.roadmap.lessons.find((lesson) => lesson.id === input.lessonId); if (!item) throw new Error("Roadmap lesson not found");
+			const prompt = `Teach me ${item.title} using the locked source material and objectives for ${goal.title}.`;
+			const existing = Object.hasOwn(goal.lessonIds, item.id) ? goal.lessonIds[item.id] : undefined;
+			const chat = linkedLessonChat(existing);
+			if (chat) return Response.json({ chatId: chat.id, prompt: chat.messages.length ? undefined : prompt });
+			const mode = input.mode;
+			if (!mode) throw new Error("Choose an advancement mode to start this lesson.");
+			const configuredProvider = stores.settingsStore.readSettings()?.models?.strong?.model?.provider;
+			if (configuredProvider && isSubscriptionProvider(configuredProvider) && providerKeyPresent(configuredProvider)) await refreshConnectionCatalog(configuredProvider);
+			const models = stores.settingsStore.readSettings()?.models;
+			const strong = models?.strong;
+			if (!slotsConfigured(models) || !strong?.model || !providerKeyPresent(strong.model.provider) || !validateChatSettings(strong).ok) {
+				return Response.json({ code: "setup_required", error: "Set up your teaching model to start this lesson." }, { status: 409 });
+			}
+			if (store.get(goal.id).revision !== goal.revision) throw new Error("Goal changed. Reload before trying again.");
 			const material: LessonMaterial = { goalId: goal.id, goal: goal.title, lesson: item, passages: goal.sources.flatMap((source) => source.passages.filter((p) => item.passageIds.includes(p.id)).map((p) => ({ ...p, source: source.name }))) };
-			const chat = stores.chatStore.createChat(item.title);
-			const strong = stores.settingsStore.readSettings()?.models?.strong;
-			if (strong?.model) stores.chatStore.saveSettings(chat.id, { model: strong.model, thinkingLevel: strong.thinkingLevel });
-			store.saveMaterial(chat.id, material);
-			learningWorkspace().create(createLessonSession(chat.id, input.mode), item.title);
-			store.save({ ...goal, lessonIds: { ...goal.lessonIds, [item.id]: chat.id } }, goal.revision);
-			return Response.json({ chatId: chat.id, prompt: `Teach me ${item.title} using the locked source material and objectives for ${goal.title}.` });
+			const created = stores.chatStore.createChat(item.title);
+			try {
+				stores.chatStore.saveSettings(created.id, { model: strong.model, thinkingLevel: strong.thinkingLevel });
+				store.linkLesson(goal, item.id, created.id, material, () => {
+					learningWorkspace().create(createLessonSession(created.id, mode), item.title);
+				});
+			} catch (error) {
+				stores.chatStore.deleteChat(created.id);
+				throw error;
+			}
+			return Response.json({ chatId: created.id, prompt });
 		}
 		if (goal.lockedAt) throw new Error("This goal’s sources and roadmap are permanently locked. Create a new goal for different material.");
 		if (goal.status === "generating") throw new Error("Wait for roadmap generation to finish.");

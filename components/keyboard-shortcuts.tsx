@@ -66,23 +66,7 @@ export function KeyboardShortcuts() {
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (pluginQuestionKeySuppressed(e) || composingQuestionKey(e)) return;
-			// Provider capture already suppressed native Tab without stopping
-			// target propagation. Keep the legacy unprovided fixture fallback.
-			if (e.key === "Tab") {
-				if (!controller) e.preventDefault();
-				if (e.shiftKey) {
-					if (!dispatchFocusedPluginShortcut("cycle-thinking", controller))
-						window.dispatchEvent(new CustomEvent("lh:kbd-cycle-thinking"));
-				}
-				// Plain Tab cycles the active surface's text fields (owner,
-				// keyboard round 2026-10-06) — forward-only, wrapping; each
-				// composer-bearing page answers with its own chain. The quiz
-				// dock's rows↔thinking claim stops propagation at document
-				// level, so a claimed Tab never reaches this dispatch.
-				else if (!e.metaKey && !e.ctrlKey && !e.altKey)
-					window.dispatchEvent(new CustomEvent("lh:kbd-cycle-fields"));
-				return;
-			}
+			if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) return;
 
 			if (e.key === "Escape") {
 				// The provider snapshots before leaf handlers. A closed/blocked
@@ -116,7 +100,7 @@ export function KeyboardShortcuts() {
 
 			// The input guard: inside a typing surface only mod/alt combos
 			// fire (they never type a character). Bare keys — "?" included —
-			// pass through so the field keeps them. Tab already returned above.
+			// pass through so the field keeps them.
 			if (isTypingSurface(e) && !(e.metaKey || e.ctrlKey || e.altKey)) return;
 
 			// Dispatch: global commands we own run here; surface commands
@@ -147,6 +131,13 @@ export function KeyboardShortcuts() {
 					// Claim Mod+F so Chromium's whole-window finder cannot open too.
 					e.preventDefault();
 					window.dispatchEvent(new CustomEvent(kbdEventForAction(action)));
+					break;
+				case "cycle-fields":
+				case "cycle-thinking":
+					e.preventDefault();
+					if (!dispatchFocusedPluginShortcut(action, controller)) {
+						window.dispatchEvent(new CustomEvent(kbdEventForAction(action)));
+					}
 					break;
 				default:
 					if (dispatchFocusedPluginShortcut(action, controller)) break;

@@ -82,7 +82,7 @@ test("popup is portaled into its modal host; focused leaf Escape precedes menu t
 	assert.equal(document.querySelector('[data-testid="parent"]'), null);
 }));
 
-test("popup keeps arrow wrapping and consumes blocked Escape without native Tab loops", async () => withDom(async (controller, render) => {
+test("popup keeps arrow wrapping and blocked Escape while allowing Tab traversal", async () => withDom(async (controller, render) => {
 	await render(<ModalMenu blocked />);
 	await click('[data-testid="trigger"]');
 	const menu = document.querySelector<HTMLElement>('[data-testid="test-menu"]')!;
@@ -96,7 +96,7 @@ test("popup keeps arrow wrapping and consumes blocked Escape without native Tab 
 	for (const shift of [false, true]) {
 		const focused: Element | null = document.activeElement;
 		const event = await key(controller(), focused!, "Tab", shift);
-		assert.equal(event.defaultPrevented, true);
+		assert.equal(event.defaultPrevented, false);
 		assert.equal(document.activeElement, focused);
 	}
 	const escape = await key(controller(), menu, "Escape");
