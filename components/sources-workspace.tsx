@@ -6,7 +6,8 @@ import type { SourceGoal } from "@/src/core";
 import { stashOpeningPrompt } from "./opening-prompt";
 import { SidebarToggle } from "./sidebar";
 import { Button } from "./ui/button";
-import { PlanDiagram, GRAPH_PAD, TEXT_CAP_SCALE } from "./plan-block";
+import { PlanDiagram, PlanLayoutProbe, GRAPH_PAD, usePlanLayout } from "./plan-block";
+import { useAppearance } from "@/components/settings/appearance";
 import { SetupDialog } from "./setup-dialog";
 import { useServerEvent } from "./server-events";
 
@@ -35,6 +36,8 @@ export function SourcesWorkspace() {
 	const generating = goals.some((goal) => goal.status === "generating");
 	useEffect(() => { if (!generating) return; const timer = setInterval(() => void refresh(), 2500); return () => clearInterval(timer); }, [generating, refresh]);
 	const goal = goals.find((item) => item.id === selected);
+	const roadmapPlan = usePlanLayout(goal?.roadmap ? { nodes: goal.roadmap.lessons, edges: goal.roadmap.edges } : null);
+	const { appearance } = useAppearance();
 	const { name, text, url } = drafts[selected] ?? emptyDraft;
 	function updateDraft(id: string, changes: Partial<SourceDraft>) {
 		setDrafts(previous => ({ ...previous, [id]: { ...(previous[id] ?? emptyDraft), ...changes } }));
@@ -93,7 +96,7 @@ export function SourcesWorkspace() {
 					</section>}
 					<section className="space-y-2"><h3 className="text-sm font-medium">Source passages · {goal.sources.length} materials</h3>{goal.sources.map((source) => <details key={source.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm">{source.name} · {source.passages.length} passages</summary>{source.url && <a href={source.url} target="_blank" rel="noreferrer" className="my-2 block break-all text-xs underline">Original webpage</a>}{source.passages.map((passage) => <div key={passage.id} id={passage.id} className="my-3 scroll-m-5 rounded border p-3 target:border-primary"><p className="mb-2 text-xs text-muted-foreground">{passage.location}</p><pre className="whitespace-pre-wrap break-words font-mono text-[13px]">{passage.text}</pre></div>)}{!goal.lockedAt && <Button size="sm" variant="ghost" disabled={!editable} onClick={() => void act({ action: "remove", id: goal.id, revision: goal.revision, sourceId: source.id })}>Remove from goal</Button>}</details>)}</section>
 					{!goal.lockedAt && <Button disabled={!editable || !goal.sources.length} onClick={() => void act({ action: "generate", id: goal.id, revision: goal.revision })}>{goal.status === "generating" ? "Generating roadmap…" : goal.roadmap ? "Regenerate roadmap" : "Generate roadmap"}</Button>}
-					{goal.roadmap && <section className="space-y-4 rounded-lg border p-4"><h3>Learning roadmap</h3><div className="overflow-auto"><PlanDiagram nodes={goal.roadmap.lessons} edges={goal.roadmap.edges} statusOf={() => "upcoming"} glowId={null} markerId={marker} pad={GRAPH_PAD + 16} textCapScale={TEXT_CAP_SCALE} /></div>
+					{goal.roadmap && <section className="space-y-4 rounded-lg border p-4"><h3>Learning roadmap</h3><div className="relative overflow-auto"><PlanDiagram layout={roadmapPlan.layout} nodes={goal.roadmap.lessons} edges={goal.roadmap.edges} statusOf={() => "upcoming"} glowId={null} markerId={marker} pad={GRAPH_PAD + 16} textCap={appearance.proseFontSize} /><PlanLayoutProbe probe={roadmapPlan.probe} /></div>
 						{!goal.lockedAt ? <div className="space-y-3 border-y py-3"><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={lockConfirmed} onChange={(event) => setLockConfirmed(event.target.checked)} />I reviewed the material and roadmap. Permanently lock this goal’s sources and roadmap before learning.</label><Button size="sm" disabled={!editable || !lockConfirmed} onClick={() => void act({ action: "lock", id: goal.id, revision: goal.revision })}>Lock sources and roadmap</Button></div> : <label className="flex items-center gap-2 text-sm">Advancement<select aria-label="Lesson advancement" className="rounded border bg-background p-2" value={mode} onChange={(event) => setMode(event.target.value as "guided" | "strict")}><option value="">Choose for this session</option><option value="guided">Guided</option><option value="strict">Strict mastery</option></select></label>}
 						{goal.roadmap.lessons.map((lesson) => {
 							const canContinue = Object.hasOwn(goal.lessonIds, lesson.id);

@@ -27,3 +27,7 @@ node scripts/verify-linux-release.mjs dist
 ```
 
 The workflow also runs native renderer tests and exercises the packaged application under Xvfb. See [Getting started](getting-started.md) for normal installation and use.
+
+## AppImage updates
+
+On Linux AppImage installs, the updater can replace a versioned filename with the new version's filename. When that happens, the old process updates exact, direct references to the old executable in `Exec` and `TryExec` of regular top-level `.desktop` files in `$XDG_DATA_HOME/applications` (or `~/.local/share/applications` if unset or relative), preserving arguments, unrelated lines, and file permissions. Sources: [`electron/main.cjs`](../electron/main.cjs), [`desktop-entry.cjs`](../electron/desktop-entry.cjs), [`preload.cjs`](../electron/preload.cjs), [`update-settings.tsx`](../components/settings/update-settings.tsx).

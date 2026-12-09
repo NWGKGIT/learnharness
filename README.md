@@ -31,6 +31,8 @@ See the [fork feature guide](docs/personal-learning-harness.md) for workflows, p
 
 Linux x64 packages are intended for [this fork's GitHub Releases](https://github.com/NWGKGIT/learnharness/releases), with AppImage and Arch/pacman builds configured in the release workflow. See [desktop releases](docs/desktop-release.md) for the current build and release process.
 
+Includes upstream LearnHarness capabilities as well: PDF figure annotation (cropping and marking up figures directly from your PDFs), synchronous Pele diagrams, an opt-in community plugin catalog, and dictation supporting cloud services, a custom transcription server, or on-device Parakeet with an explicitly downloaded speech model.
+
 To run from source with Node 26:
 
 ```bash
