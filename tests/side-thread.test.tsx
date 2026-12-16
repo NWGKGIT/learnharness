@@ -96,7 +96,7 @@ describe("floating/docked raw side conversation", () => {
 describe("side entry points", () => {
 	it("has one quiet selection Ask action, independent of whether a companion is already open", () => {
 		const actions = createSideQuestionActions({ open() {} });
-		assert.deepEqual(actions.map((action) => action.name), ["Ask"]);
+		assert.deepEqual(actions.map((action) => action.name), ["Ask on the side"]);
 		const doc = render();
 		assert.deepEqual(actions[0]!.availability({ viewport: doc.body, messageId: "lesson", range: doc.createRange(), selector: { text: "Words", start: 0, end: 5, prefix: "", suffix: "" } }), { disabledLabel: null, busy: false });
 	});

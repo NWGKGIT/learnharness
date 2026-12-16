@@ -21,7 +21,7 @@ import { useRightPanelChrome } from "./right-panel";
  * is an independent action that inserts a chip into the main/thinking field. */
 export function createSideQuestionActions({ open }: { open: (args: SideThreadOpenArgs) => void }): SelectionAction[] {
 	return [nativeSelectionAction({
-		id: "side-ask", name: "Ask", ariaLabel: "Ask a side question about this selection", icon: MessageCircleQuestion, visible: () => true,
+		id: "side-ask", name: "Ask on the side", ariaLabel: "Ask a side question about this selection", icon: MessageCircleQuestion, visible: () => true,
 		disabledLabel: (capture) => capture.selector.text.length > SIDE_QUOTE_MAX_CHARS ? "Shorten selection" : null,
 		onSelect: (capture) => {
 			const { text, start, end, prefix, suffix } = capture.selector;
@@ -49,7 +49,7 @@ export interface SideThreadHandlers {
 }
 function Passage({ text, chatId, sourceMessageId, selector, citation: savedCitation }: { text: string; chatId?: string; sourceMessageId?: string; selector?: Omit<TextSelector, "text">; citation?: TutorCitation }) {
 	const actions = useContext(CitationActionsContext);
-	const quote = <blockquote className="line-clamp-3 border-l-2 border-border pl-2 text-xs italic text-muted-foreground">{text}</blockquote>;
+	const quote = <blockquote className="line-clamp-3 whitespace-pre-wrap wrap-anywhere border-l-2 border-border pl-2 text-xs italic text-muted-foreground">{text}</blockquote>;
 	if (!actions?.openSource || (!savedCitation && (!chatId || !sourceMessageId))) return quote;
 	const citation: TutorCitation = savedCitation ?? { version: 1, chatId: chatId!, messageId: sourceMessageId!, text,
 		...(selector ?? { start: 0, end: text.length, prefix: "", suffix: "" }) };
@@ -133,6 +133,9 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 				<HostCloseButton aria-label="Close side conversation" title="Close" onClick={onClose} />
 			</div>}
 			<div ref={scrollRef} data-side-scroll="" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto font-prose">
+				{!state.messages.length && !state.answering && <p className="font-ui text-xs text-muted-foreground">
+					Saved with this session. Your tutor can use these exchanges in the main chat.
+				</p>}
 				{state.messages.map((message) => (
 					<div key={message.id} data-testid={message.role === "user" ? "side-learner-message" : "side-helper-message"} className={message.role === "user" ? "ml-auto flex w-fit max-w-[70%] flex-col gap-1.5 rounded-xl bg-muted px-3 py-2 text-sm [overflow-wrap:anywhere]" : "flex flex-col gap-1.5 text-sm"}>
 						{message.quotes?.map((quote, index) => <Passage key={index} text={quote} citation={collectCitations(message.quoteCitations?.[index] ?? "")[0]?.citation} />)}

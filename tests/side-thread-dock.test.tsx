@@ -21,7 +21,7 @@ for (const [mode, selector, messages] of [
 	["practice", '[data-testid="practice-dock"]', [explanation, problem, ack]],
 ] as const) test(`Mod+J positions, focuses and reopens the side question when ${mode} owns the dock`, async () => {
 	const modeKey = "lh:side-thread-mode";
-	const storage = new Map<string, string>();
+	const storage = new Map<string, string>([[modeKey, "popover"]]);
 	const shellSelector = "[data-attachment-composer]";
 	const rect = (left: number, top: number, width: number, height: number) => ({
 		x: left, y: top, left, top, width, height, right: left + width, bottom: top + height, toJSON() {},

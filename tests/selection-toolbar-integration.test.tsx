@@ -210,7 +210,7 @@ it("passes the same pasteable block Markdown and selector to real Ask, Cite and 
 		const prose = (value: string) => [...message.querySelectorAll("p")].find(p => p.textContent === value)!.firstChild!;
 		const mermaid = message.querySelector('[data-testid="md-mermaid"]')!;
 		const mounted = message.querySelector('[data-plugin-renderer="Plugin code block (lesson)"]')!;
-		for (const name of ["Ask", "Cite", "Save selection"]) {
+		for (const name of ["Ask on the side", "Cite", "Save selection"]) {
 			await act(async () => {
 				dom.select(prose("Opening"), 2, 6, prose("Ending"), cell, mermaid, mounted);
 				f.document.dispatchEvent(new window.Event("selectionchange"));

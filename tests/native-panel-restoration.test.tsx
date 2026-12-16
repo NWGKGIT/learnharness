@@ -37,6 +37,7 @@ const listed = (threads = [thread], answering: Record<string, string> = {}) => R
 /** Real Chat, page boundary, right split, storage and plugin registration;
  * only the browser APIs and same-origin record reads are synthetic. */
 async function fixture(storage = new Map<string, string>(), { list = () => listed() }: { list?: () => Response | Promise<Response> } = {}) {
+	if (!storage.has("lh:side-thread-mode")) storage.set("lh:side-thread-mode", "popover");
 	let listRead = list, attachRead = settled as () => Response | Promise<Response>;
 	let registration!: PluginSidePanelRegistration;
 	const pluginMounts: AbortSignal[] = [], pluginCleanups: AbortSignal[] = [];
@@ -63,6 +64,7 @@ async function fixture(storage = new Map<string, string>(), { list = () => liste
 			define(dom.window, "location", { value: new URL("http://fixture/chat/one") });
 			define(dom.window, "localStorage", { value: { getItem: (key: string) => storage.get(key) ?? null,
 				setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) } });
+			define(globalThis, "localStorage", { value: dom.window.localStorage });
 			define(dom.window.HTMLElement.prototype, "getAnimations", { value: () => [] });
 			define(dom.window.HTMLElement.prototype, "animate", { value: () => ({ cancel() {}, finished: Promise.resolve() }) });
 			define(dom.window.HTMLElement.prototype, "offsetWidth", { get(this: HTMLElement) { return this.clientWidth; } });
@@ -330,4 +332,21 @@ test("actual Chat prunes only definitive missing native identity, retaining tran
 			f.assertReadOnly();
 		} finally { await f.close(); }
 	}
+});
+
+test("the visible Side questions control opens a split panel by default without sending a message", async () => {
+	const storage = new Map<string, string>();
+	const f = await fixture(storage);
+	try {
+		storage.delete("lh:side-thread-mode");
+		await f.clickSelector('[data-testid="side-question-toggle"]');
+		assert.ok(nativeRoot());
+		assert.ok(sideInput());
+		assert.equal(f.panel().getSnapshot().visible, true);
+		assert.equal(document.querySelector('[data-testid="side-thread-popover"]'), null);
+		assert.match(nativeRoot()!.textContent!, /Saved with this session/);
+		await f.clickSelector('[data-testid="side-question-toggle"]');
+		assert.equal(nativeRoot(), undefined);
+		f.assertReadOnly();
+	} finally { await f.close(); }
 });

@@ -385,6 +385,7 @@ export function Chat({
 	const scrollContextRef = useRef<StickToBottomContext | null>(null);
 	const sourceTextParts = useMemo(() => firstSourceTextParts(messages), [messages]);
 	const newestTurnFrom = newestLearnerTurnFrom(messages);
+	const canAskSideQuestion = useMemo(() => !!sideSegmentId(nativeMessages), [nativeMessages]);
 	const sideEntries = useMemo(() => sideEntryPoints(nativeMessages, messages), [nativeMessages, messages]);
 
 	// The reattach settled terminal → the sync-and-continue seam (below).
@@ -1136,7 +1137,7 @@ export function Chat({
 			<Button type="button" variant="ghost" size="icon-xs" data-testid="side-conversation-button" data-side-segment-id={sourceMessageId}
 				data-has-history={hasHistory} aria-label={hasHistory ? "Open side conversation" : "Ask a side question"}
 				title={hasHistory ? "Open side conversation" : "Ask a side question"}
-				className={hasHistory ? "border border-border/60 text-muted-foreground" : "text-muted-foreground/40 hover:text-muted-foreground"}
+				className={hasHistory ? "border border-border bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"}
 				onClick={(event) => openSideThread({ sourceMessageId, anchor: { kind: "element", element: event.currentTarget } })}>
 				<MessageCircleQuestionIcon aria-hidden className="size-3.5" fill="currentColor" fillOpacity={hasHistory ? 0.12 : 0} />
 			</Button>
@@ -2009,6 +2010,13 @@ export function Chat({
 							<div className="min-w-4 flex-1" aria-hidden="true" />
 					</>
 					)}
+					{canAskSideQuestion && !renaming && <Hint label="Side questions" action="toggle-question-thread" side="bottom">
+						<Button type="button" size="sm" variant="ghost" className="lh-no-drag text-xs text-muted-foreground"
+							data-testid="side-question-toggle" aria-label="Side questions" onClick={toggleQuestionThread}>
+							<MessageCircleQuestionIcon aria-hidden="true" />
+							<span className="hidden lg:inline">Side questions</span>
+						</Button>
+					</Hint>}
 					{/* The plan chip (owner, plan-placement round): session-level
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}

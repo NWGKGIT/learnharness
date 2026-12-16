@@ -44,7 +44,7 @@ async function fixture(pathname: string, component: React.ReactNode, messages = 
 	} }, component, {
 		pathname,
 		prepareDom(dom) {
-			const values = new Map<string, string>();
+			const values = new Map<string, string>([["lh:side-thread-mode", "popover"]]);
 			const previous = new Map<string, PropertyDescriptor | undefined>();
 			for (const [key, value] of Object.entries({
 				AudioContext: AudioGraph, AudioWorkletNode: Worklet, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
