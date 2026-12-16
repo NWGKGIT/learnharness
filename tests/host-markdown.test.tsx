@@ -258,10 +258,14 @@ it("ctx.ui colors the same source as native code fences in both themes without t
 	try {
 		// Warm each independent adapter so the assertion isn't timed against
 		// cold grammar compilation or a browser's paint scheduling.
-		await new Promise(resolve => {
-			const ready = nativeCode.highlight({ code: text, language: "js", themes: nativeCode.getThemes() }, resolve);
-			if (ready) resolve(ready);
-		});
+		// The first native tokenization can hit TextMate’s line deadline while
+		// initializing its grammar. Warm a distinct cache key before the fixture.
+		for (const code of [text + " warmup", text]) {
+			await new Promise(resolve => {
+				const ready = nativeCode.highlight({ code, language: "js", themes: nativeCode.getThemes() }, resolve);
+				if (ready) resolve(ready);
+			});
+		}
 		await new Promise(resolve => uncachedMarkdownCode.highlight({ code: text, language: "js", themes: uncachedMarkdownCode.getThemes() }, resolve));
 		await f.render(<><section id="native"><MessageResponse mode="static">{`\`\`\`js\n${text}\n\`\`\``}</MessageResponse></section><div id="editor" contentEditable suppressContentEditableWarning>{text}</div></>);
 		const editor = document.querySelector("#editor")!;
