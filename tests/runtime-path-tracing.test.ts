@@ -57,6 +57,7 @@ test("independent plugin-data and provider-debug filename producers retain their
 		["src/server/plugin-inference.ts", (call: ts.CallExpression) => call.arguments.length === 2 && ts.isStringLiteral(call.arguments[1]!) && call.arguments[1]!.text === "usage.jsonl", 1],
 		["src/agent/provider-events.ts", (call: ts.CallExpression, file: ts.SourceFile) => call.arguments[0]?.getText(file) === "providerEventsDir.current", 1],
 		["src/agent/tools/pdf-read.ts", (call: ts.CallExpression, file: ts.SourceFile) => call.arguments[0]?.getText(file) === "dir", 3],
+		["src/server/exercise-runner.ts", (call: ts.CallExpression, file: ts.SourceFile) => call.arguments[0]?.getText(file) === "directory", 1],
 	] as const) {
 		const { file, calls, ignored } = paths(relative);
 		const matched = calls.filter(call => matches(call, file));
