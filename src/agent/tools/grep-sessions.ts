@@ -16,7 +16,7 @@ const parameters = Type.Object({
 
 const description = `Find where text appears in saved teaching or practice evidence. Side questions are excluded. Compaction does not remove original saved evidence. This searches the same evidence as \`query_sessions\`, not the graph or raw files. Titles label hits; they are not searched.
 
-Match fields independently (including multiline text): \`events.text\`, \`context\`, \`other_text\`, \`thinking\`, \`reading_thinking\`, \`reveal_text\`, the decoded labels in \`options_json\` and \`choices_json\`,. It returns at most the first match per field per row, in session-ID and saved-source order, not relevance or recency order.
+Match fields independently (including multiline text): \`events.text\`, \`context\`, \`other_text\`, \`thinking\`, \`reading_thinking\`, \`reveal_text\`, the decoded labels in \`options_json\` and \`choices_json\`. It returns at most the first match per field per row, in session-ID and saved-source order, not relevance or recency order.
 
 A hit names its \`table\`, \`session_id\`, \`message_index\` and matched \`field\`, plus \`part_index\` for main events. Plain fields give a one-based character \`offset\` for SQLite \`substr\` (if \`byte_offset\` is present, an embedded NUL requires slicing \`CAST(field AS BLOB)\` instead). An option or choice hit gives the first matching label's zero-based \`entry_index\` into the JSON array, not an offset into its serialization. The \`snippet\` is a short excerpt around the match, at most 500 characters. Any neighboring excerpts are separately labeled as \`context\` and do not count as hits.
 
