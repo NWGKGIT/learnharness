@@ -43,6 +43,8 @@ npm run dev        # http://localhost:3000
 
 Configure models under **Settings → Providers** and choose model slots before starting a lesson. Coding exercises additionally require Docker and [local runner setup](scripts/runners/README.md). See [Getting started](docs/getting-started.md) and [Development](docs/development.md) for details.
 
+For trusted local plugins, start with the [authoring guide and capability map](docs/plugin-authoring.md), or open **Settings → Community plugins → Download authoring skill** for the guide, examples and SDK in one ZIP. To publish a release ZIP for automatic Community catalog discovery, see [Get your plugin discovered](docs/plugin-authoring.md#get-your-plugin-discovered). Use [`examples/plugins/`](examples/plugins/) for small runnable templates, [`plugins/`](plugins/) for feature source projects, and the [host architecture](docs/plugin-architecture.md) for internals.
+
 ## Data and services
 
 Chats, learning state, notes, source records, settings, and credentials are stored locally. Local storage does not mean offline processing: configured model providers, web research, and dictation can receive the content needed for their tasks. API keys are stored as plaintext files with restrictive permissions; keep your profile private. See [data and privacy](docs/getting-started.md#data-privacy-and-usage).
