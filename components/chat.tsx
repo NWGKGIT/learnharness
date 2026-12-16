@@ -3,11 +3,11 @@
 import { createContext, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
-import { LessonControls } from "./lesson-controls";
+import { LessonControls, useLessonControls } from "./lesson-controls";
 import { ExerciseWorkspace, type ExerciseSubmissionStatus } from "./exercise-workspace";
 import { LessonNavigation } from "./lesson-navigation";
 import { LessonPlan } from "./lesson-plan";
-import { lessonPlan, lessonPlanStatuses, userFacingTextOf, type LessonSession } from "@/src/core";
+import { lessonPlan, lessonPlanStatuses, userFacingTextOf } from "@/src/core";
 import { usePlugins } from "./plugins";
 import { PluginSubmissionRunner, SubmissionModelEpoch, type SubmissionAttempt } from "./plugin-submission-runner";
 import { assertClipboardSubmissionFits, builtinClipboardSubmission, encodeClipboardImages, submissionImages, type BuiltinSubmissionCapture, type CaptureClipboardSubmission, type PrepareBuiltinSubmission, type PrepareThinkingSubmission, type PreparePluginQuestionSubmission, type PreparePluginProblemSubmission } from "./plugin-submission-adapters";
@@ -1340,7 +1340,17 @@ export function Chat({
 	// The live plan popup (wave 4): opened by any transcript plan block, the
 	// top-bar plan chip, and the dock band's marginalia.
 	const [planOpen, setPlanOpen] = useState(false);
-	const [lessonSession, setLessonSession] = useState<LessonSession | null>(null);
+	const lesson = useLessonControls(isLearningLesson ? chatId : null, busy || compacting, text => { void send({ type: "text", text }); });
+	const lessonSession = lesson.session;
+	const outlinePart = useMemo(() => {
+		if (!lessonSession?.sections.length) return;
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const part = messages[i]!.parts.findLast(p => p.type === "tool-lesson_update" && p.state === "output-available"
+				&& (p.input as { action?: { type?: string } } | undefined)?.action?.type === "set-outline");
+			if (part) return part;
+		}
+	}, [messages, lessonSession?.sections.length]);
+	const showOutlineAction = lessonSession?.phase === "outline" && !!outlinePart;
 	const [codeOpen, setCodeOpen] = useState(false);
 	const [exerciseSubmissionStatus, setExerciseSubmissionStatus] = useState<ExerciseSubmissionStatus | null>(null);
 	const submitExercise = useCallback(async (text: string, retry: boolean, accepted: () => void, settled: () => void) => {
@@ -1840,9 +1850,14 @@ export function Chat({
 				case "step-start":
 					return rendered(null, teach === pi ? "teach" : entries?.get(pi) ? "side-entry" : "step");
 				case "tool-coding_exercise":
-				return rendered(<div key={pi} className="my-3 rounded border p-3 text-sm">{part.state === "input-streaming" ? "Preparing and validating a coding exercise…" : <button type="button" className="underline" onClick={() => setCodeOpen(true)}>Open coding exercise</button>}</div>);
+					return rendered(<div key={pi} className="my-3 rounded border p-3 text-sm">{part.state === "input-streaming" ? "Preparing and validating a coding exercise…" : <button type="button" className="underline" onClick={() => setCodeOpen(true)}>Open coding exercise</button>}</div>);
 				case "tool-lesson_update":
-				return rendered((part.input as { action?: { type?: string } } | undefined)?.action?.type === "set-outline" && part.state === "output-available" && lessonSession ? <LessonPlan key={pi} session={lessonSession} onOpen={() => setPlanOpen(true)} /> : null);
+					if (part !== outlinePart || !lessonSession) return rendered(null, "plain-tool");
+					return rendered(<div key={pi} className="my-3">
+						<h3 className="font-medium">Lesson outline</h3>
+						<LessonPlan session={lessonSession} onOpen={() => setPlanOpen(true)} />
+						{showOutlineAction && <LessonControls {...lesson} />}
+					</div>);
 				case "data-plan-block":
 					// A frozen snapshot — rendered as carried, never re-derived.
 					return rendered(<PlanBlock key={pi} data={part.data as PlanBlockData} onOpen={() => setPlanOpen(true)} />);
@@ -1911,7 +1926,6 @@ export function Chat({
 		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="flex h-dvh min-w-0">
 			{isLearningLesson && lessonSession && <LessonNavigation session={lessonSession} onOpen={() => setPlanOpen(true)} />}
 			<div className="flex min-w-0 flex-1 flex-col">
-				{isLearningLesson && <LessonControls chatId={chatId} onSession={setLessonSession} busy={busy || compacting} onContinue={(text) => { void send({ type: "text", text }); }} />}
 				{isLearningLesson && <div className={exerciseSubmissionStatus ? "flex items-center gap-3 border-b px-4 py-2 text-xs" : undefined}>
 					<span role="status">{exerciseSubmissionStatus?.text}</span>
 					{exerciseSubmissionStatus?.retry && <button type="button" className="underline" onClick={exerciseSubmissionStatus.retry}>Retry sending</button>}
@@ -2188,6 +2202,8 @@ export function Chat({
 									)}
 								</Fragment>
 							))}
+
+							{isLearningLesson && !showOutlineAction && <LessonControls {...lesson} />}
 
 							{/* THE placeholder, ACTION-gated (owner, optimistic round
 							    3, 2026-10-02): spinner + shimmered Thinking… from the
