@@ -86,6 +86,7 @@ it("discards source-expanded patterns from private ranges and Markdown without c
 	const original = JSON.stringify(assets);
 	const engine = await codeRuntime.prepare("shellscript", false);
 	assert.ok(engine);
+	engine.privateMarkdownTokens("echo warm", "shellscript"); // Warm exact grammar paths; clock tests cover the cold budget.
 	const found: [Map<unknown, unknown>, string][] = [];
 	const set = Map.prototype.set;
 	t.mock.method(Map.prototype, "set", function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
