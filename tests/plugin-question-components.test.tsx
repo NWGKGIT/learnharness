@@ -216,9 +216,9 @@ async function pressQuestionKey(key: string, extra = {}) {
 test("native plugin question editor uses controlled option UI without bypassing capture, field cycle or host submission", async () => {
 	const calls: string[] = [];
 	const f = await fixture({ choiceEditor: true, thinking: true, handleKeyDown(key) { calls.push(key); return key === "Escape" ? "handled" : "pass"; } });
-	await pressQuestionKey("Tab");
+	assert.equal((await pressQuestionKey("Tab")).defaultPrevented, false);
 	const a = document.querySelector<HTMLElement>('[role="radio"][aria-label="Choice A"]')!, b = document.querySelector<HTMLElement>('[role="radio"][aria-label="Choice B"]')!;
-	assert.ok(document.activeElement === a, "host editor focus delegates to selected/first widget option");
+	a.focus(); assert.ok(document.activeElement === a, "the first choice accepts native focus");
 	assert.equal((await pressQuestionKey("ArrowDown")).defaultPrevented, true); assert.ok(document.activeElement === b);
 	assert.deepEqual(f.draft.answer, { status: "empty" });
 	assert.equal((await pressQuestionKey(" ")).defaultPrevented, false, "capture leaves Space to the option button");
@@ -230,7 +230,8 @@ test("native plugin question editor uses controlled option UI without bypassing 
 	assert.equal((await pressQuestionKey("Enter", { ctrlKey: true })).defaultPrevented, true); assert.equal(f.state.sent.length, 2);
 	assert.deepEqual(calls, ["Escape", "Enter"], "reserved Mod+Enter never reaches the editor hook");
 	await pressQuestionKey("Tab"); assert.ok(document.activeElement === document.querySelector('[data-testid="thinking-field"] [data-file-path-input]'));
-	await pressQuestionKey("Tab"); assert.ok(document.activeElement === b);
+	assert.equal((await pressQuestionKey("Tab")).defaultPrevented, false, "Tab can leave the last field");
+	b.focus();
 	f.state.ready = false; await f.render(); assert.ok(b.hasAttribute("disabled"));
 	assert.equal((await pressQuestionKey("Enter", { ctrlKey: true })).defaultPrevented, false); assert.equal(f.state.sent.length, 2);
 });

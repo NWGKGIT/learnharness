@@ -83,7 +83,7 @@ it("freeform initial focus, plain keys and unrelated pointer/escape semantics ar
 	await act(async () => {
 		f.event(action, "pointerdown"); f.event(action, "click");
 		assert.equal(f.event(input, "keydown", { key: "ArrowDown" }).defaultPrevented, false);
-		assert.equal(f.event(input, "keydown", { key: "Tab" }).defaultPrevented, true);
+		assert.equal(f.event(input, "keydown", { key: "Tab" }).defaultPrevented, false);
 	});
 	assert.equal(document.activeElement, input); assert.equal(closed, 0);
 	await act(async () => { f.event(input, "keydown", { key: "Escape" }); });

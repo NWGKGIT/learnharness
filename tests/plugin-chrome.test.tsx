@@ -93,6 +93,8 @@ describe("explicit plugin chrome", () => {
 				ctx.placeAction({ id: "first", actionId: "run", location: "graph" });
 				ctx.placeAction({ id: "second", actionId: "run", location: "graph" });
 			} }, graph(true));
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440, writable: true });
+			await act(async () => { window.dispatchEvent(new window.Event("resize")); });
 			const rail = () => f!.document.querySelector('[data-testid="plugin-graph-actions"]')!;
 			assert.ok(rail().classList.contains("top-11"), "visible folder filter owns the first 44px");
 			assert.ok(!rail().classList.contains("lh-plugin-graph-closed"));
@@ -171,8 +173,8 @@ describe("explicit plugin chrome", () => {
 				assert.equal(key(action, "Home").defaultPrevented, true, "standard actions still own row navigation");
 				control()!.focus(); assert.equal(key(control()!, "ArrowDown").defaultPrevented, false);
 				assert.equal(f.document.activeElement, control());
-				assert.equal(key(control()!, "Tab").defaultPrevented, true);
-				assert.equal(f.document.activeElement, control(), "no Tab cycling exception");
+				assert.equal(key(control()!, "Tab").defaultPrevented, false);
+				assert.equal(f.document.activeElement, control(), "native traversal is left to the browser");
 			});
 			await f.click(control()!); assert.ok(child()); assert.ok(popover());
 			await act(async () => { key(f.document.activeElement!, "Escape"); });
