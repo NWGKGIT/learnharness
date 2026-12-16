@@ -672,8 +672,8 @@ function QuestionDockForm({
 				return;
 			}
 			const row = t?.closest?.<HTMLElement>("[data-kbdrow]");
-			if (e.defaultPrevented || !row || !rootRef.current?.contains(row)) return;
-			const focusedIndex = Number(row.dataset.kbdrow);
+			if (e.defaultPrevented || (t !== document.body && (!row || !rootRef.current?.contains(row)))) return;
+			const focusedIndex = row ? Number(row.dataset.kbdrow) : kbdIdx;
 			// Keys from a typing surface keep their meaning (arrows move
 			// the caret, space types).
 			if (typing || modded || e.isComposing || isFocusedThinSelectKey(e, controller) || isPluginWidgetLocalKey(e)) return;
@@ -697,12 +697,12 @@ function QuestionDockForm({
 				if (!deselectsOther && t?.closest?.("[data-kbdrow]")) focusRow(idx);
 			} else if (e.key === "ArrowDown") {
 				e.preventDefault();
-				const next = Math.min(focusedIndex + 1, rowCount - 1);
+				const next = Math.min((focusedIndex ?? -1) + 1, rowCount - 1);
 				setKbdIdx(next);
 				focusRow(next);
 			} else if (e.key === "ArrowUp") {
 				e.preventDefault();
-				const next = Math.max(focusedIndex - 1, 0);
+				const next = Math.max((focusedIndex ?? rowCount) - 1, 0);
 				setKbdIdx(next);
 				focusRow(next);
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -718,12 +718,13 @@ function QuestionDockForm({
 				// Confidence scrolls with the options: keep it in view.
 				confidenceRef.current?.scrollIntoView({ block: "nearest" });
 			} else if (e.key === " ") {
+				if (focusedIndex === null) return;
 				e.preventDefault();
 				// A held Space auto-repeats; only the first keydown acts.
 				if (e.repeat) return;
 				kbdAct(focusedIndex, e);
 			} else if (e.key === "Enter") {
-				if (!canSubmit) return;
+				if (focusedIndex === null || !canSubmit) return;
 				e.preventDefault();
 				submit();
 			}
