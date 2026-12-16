@@ -205,11 +205,10 @@ export function DraftShell({
 						<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
-								{beforeComposer && <div className="pointer-events-auto mb-2">{beforeComposer}</div>}
 								<ComposerActions
-									picker={(picks.length > 0 || mode === "practice") && (
+									picker={beforeComposer ?? ((picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
-									)}
+									))}
 									setup={setupCta}
 								/>
 								{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}

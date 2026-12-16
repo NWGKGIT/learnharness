@@ -193,10 +193,11 @@ export function Toggle({
 }
 
 /** Controlled dropdown in the app's settings-menu chrome, not an OS select. */
-export function ThinSelect<T extends string>({ value, options, onChange, ariaLabel, id, testid, disabled, className }: {
+export function ThinSelect<T extends string>({ value, options, onChange, placeholder, ariaLabel, id, testid, disabled, className }: {
 	value: T;
-	options: readonly { value: T; label: string; disabled?: boolean }[];
+	options: readonly { value: T; label: string; description?: string; disabled?: boolean }[];
 	onChange: (next: T) => void;
+	placeholder?: string;
 	ariaLabel: string;
 	id?: string;
 	testid?: string;
@@ -209,7 +210,7 @@ export function ThinSelect<T extends string>({ value, options, onChange, ariaLab
 	const menuId = useId();
 	const controller = useOptionalInteractionLayers();
 	const shown = open && !disabled;
-	const current = options.find(option => option.value === value) ?? options.find(option => !option.disabled);
+	const current = options.find(option => option.value === value) ?? (placeholder ? undefined : options.find(option => !option.disabled));
 	useLayoutEffect(() => {
 		const trigger = triggerRef.current;
 		if (trigger) return registerThinSelectTrigger(trigger);
@@ -234,7 +235,7 @@ export function ThinSelect<T extends string>({ value, options, onChange, ariaLab
 	}, [shown, controller]);
 	const closeForTab = () => { returnFocusOnClose.current = true; setOpen(false); };
 	return <>
-		<SettingsMenuTrigger ref={triggerRef} id={id} value={current?.label ?? ""} aria-label={ariaLabel}
+		<SettingsMenuTrigger ref={triggerRef} id={id} value={current?.label ?? placeholder ?? ""} aria-label={ariaLabel}
 			aria-haspopup="menu" aria-expanded={shown} aria-controls={shown ? menuId : undefined}
 			data-thin-select="" data-testid={testid} disabled={disabled} className={cn("min-w-0", className)}
 			onClick={() => {
@@ -263,7 +264,7 @@ export function ThinSelect<T extends string>({ value, options, onChange, ariaLab
 					setOpen(false); triggerRef.current?.focus();
 					if (option !== current) onChange(option.value);
 				}}>
-				<span>{option.label}</span>{option === current && <span aria-hidden>✓</span>}
+				<span>{option.label}{option.description && <span className="mt-0.5 block text-muted-foreground">{option.description}</span>}</span>{option === current && <span aria-hidden>✓</span>}
 			</button>)}
 		</MenuShell>}
 	</>;
