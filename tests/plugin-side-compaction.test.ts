@@ -41,7 +41,7 @@ for (const practice of [false, true]) test(`${practice ? "plugin practice submis
 	const processOnce = async () => {
 		processed++;
 		assert.equal(isTurnRunning(chat.id), true, "normal turn claim precedes processing");
-		assert.equal(chatStore.getChat(chat.id)!.messages.filter(m => m.role === "custom" && m.customType === "compaction").length, 1, "preflight already compacted without executing this callback");
+		assert.equal(chatStore.getChat(chat.id)!.messages.filter(m => m.role === "custom" && m.customType === "compaction").length, 0, "private thread size cannot trigger preflight compaction");
 		return { observed: true };
 	};
 	const definition = preparePluginQuestionType({ id: "code", label: "Code", contractVersion: 1, showThinking: true,
