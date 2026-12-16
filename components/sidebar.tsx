@@ -7,7 +7,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import { HostDialog } from "@/components/host-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { DumbbellIcon, FlameIcon, FolderPlusIcon, NotebookPenIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { DumbbellIcon, FlameIcon, FolderPlusIcon, LibraryIcon, NotebookPenIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -60,7 +60,8 @@ const STORAGE_KEY = "lh:sidebar-open";
 import type { ChatGPTControlBridge, NativeSubscriptionControlBridge } from "@/src/core";
 import type { UpdateState } from "@/components/settings/update-settings.tsx";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
-const SIDEBAR_AUTOCLOSE = 928;
+import type { DesktopUIPreferences } from "@/components/ui-preferences";
+export const SIDEBAR_AUTOCLOSE = 928;
 
 // Module scope, guarded for SSR (the server has no navigator).
 const IS_ELECTRON = typeof navigator !== "undefined" && navigator.userAgent.includes("Electron");
@@ -77,12 +78,15 @@ declare global {
 			chooseAttachmentFolder?: () => Promise<string | null>;
 			/** Open only the app-owned community plugins directory. */
 			openPluginsFolder?: () => Promise<void>;
+			/** Host-owned device UI preferences. Not a plugin API. */
+			uiPreferences?: DesktopUIPreferences;
 			/** External Next desktop-dev uses the server's web connections. */
 			subscriptionTransport?: "desktop" | "web";
 			openSubscriptionBrowser?: (action: string) => Promise<void>;
 			chatgpt?: ChatGPTControlBridge;
 			subscriptions?: NativeSubscriptionControlBridge;
-			expandWindow: () => void;
+			/** Optional minimum viewport width in CSS pixels; no argument keeps the sidebar behavior. */
+			expandWindow: (minimumCssWidth?: number) => void;
 			/** Native chrome follows the active theme (theme wave): main sets
 			 *  themeSource and repaints the window background / overlay. */
 			setAppearance?: (a: { mode: ThemeMode; background: string }) => void;
@@ -102,8 +106,8 @@ declare global {
 	}
 }
 
-const SidebarContext = createContext<{ open: boolean; overlay: boolean; toggle: () => void; closeOverlay: () => void }>({
-	open: false,
+const SidebarContext = createContext<{ open: boolean; requestedOpen: boolean; overlay: boolean; toggle: () => void; closeOverlay: () => void }>({
+	open: false, requestedOpen: false,
 	overlay: false,
 	toggle: () => {},
 	closeOverlay: () => {},
@@ -208,11 +212,21 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, [toggle]);
 
 	return (
-		<SidebarContext.Provider value={{ open: overlay ? overlayOpen : open && !narrow, overlay, toggle, closeOverlay }}>
+		<SidebarContext.Provider value={{ requestedOpen: open, open: overlay ? overlayOpen : open && !narrow, overlay, toggle, closeOverlay }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			<div className={cn("flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 		</SidebarContext.Provider>
 	);
+}
+
+const sidebarToggleFootprint = (open: boolean) => cn("sidebar-motion h-9 shrink-0 duration-200",
+	open ? "w-0 -mr-3" : "w-9 mr-0 lh-closed-toggle");
+
+/** Reserve the toggle's animated width and native traffic-light gutter
+ * in a separate paint layer without adding a second control or drag mask. */
+export function SidebarToggleSpacer() {
+	const { open } = useSidebar();
+	return <span aria-hidden="true" className={sidebarToggleFootprint(open)} />;
 }
 
 /** Hamburger for page headers — only visible when the sidebar is closed.
@@ -885,7 +899,7 @@ function SessionsSidebar() {
 
 				{/* Core doors always lead explicit plugin sidebar placements. */}
 				<PluginSidebarActions>
-					<Link href="/sources" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">Sources</Link>
+					<Link href="/sources" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><LibraryIcon className="size-3" aria-hidden="true" />Sources</Link>
 					<Link href="/notes" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><NotebookPenIcon className="size-3" aria-hidden="true" />Notes</Link>
 					<Link href="/grill" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><FlameIcon className="size-3" aria-hidden="true" />Grill<span className="sr-only">assess understanding and repair gaps</span></Link>
 					<button
@@ -1027,7 +1041,10 @@ function SessionsSidebar() {
 				    highlights run to the edge; it shows while scrolling/hovering. */}
 				<OverlayScrollArea scrollRef={listRef} data-testid="session-list" className="flex flex-col" {...folderDrop.containerProps}>
 					{(creatingFolder?.parentId === null || (rows !== null && rows.length > 0)) && (
-						<div data-testid="session-rows">
+						// isolate: the folder rules sit at z-10 above the rows; keep that
+						// inside this list so they don't paint over a floating side question
+						// dragged over the sidebar.
+						<div data-testid="session-rows" className="isolate">
 							{creatingFolder?.parentId === null && (
 								<NewFolderRow depth={0} compact={compactSessionList} onDone={() => setCreatingFolder(null)}
 									onCreate={(name) => changeFolders({ action: "create-folder", name, parentId: null })} />

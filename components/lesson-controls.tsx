@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "./ui/button";
+import { learningModes } from "./learning-mode";
 import type { LessonSession, LessonAction } from "@/src/core";
 
 const labels = { "quick-check": "Quick check", outline: "Lesson outline", explanation: "Explanation", grill: "Grill", "review-gaps": "Review gaps", complete: "Complete" };
@@ -11,15 +13,16 @@ async function readLesson(chatId: string): Promise<LessonSession> {
 	return (await response.json()).session;
 }
 
-export function LessonControls({ chatId, busy, onContinue, onSession }: { chatId: string; busy: boolean; onContinue: (text: string) => void; onSession: (session: LessonSession) => void }) {
-	const [session, setSession] = useState<LessonSession | null>(null);
+export function useLessonControls(chatId: string | null, busy: boolean, onContinue: (text: string) => void) {
+	const [record, setSession] = useState<LessonSession | null>(null);
+	const session = record?.id === chatId ? record : null;
 	const [error, setError] = useState("");
 	const [saving, setSaving] = useState(false);
 	function applySession(next: LessonSession) {
 		setSession(current => current?.id === next.id && current.revision >= next.revision ? current : next);
 	}
-	useEffect(() => { if (session) onSession(session); }, [onSession, session]);
 	useEffect(() => {
+		if (!chatId) return;
 		let active = true;
 		const refresh = async () => {
 			try {
@@ -32,7 +35,7 @@ export function LessonControls({ chatId, busy, onContinue, onSession }: { chatId
 		return () => { active = false; clearInterval(timer); };
 	}, [chatId, busy]);
 	async function act(action: LessonAction, text: string) {
-		if (!session || saving || busy) return;
+		if (!chatId || !session || saving || busy) return;
 		setSaving(true); setError("");
 		try {
 			const response = await fetch(`/api/lessons/${chatId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: session.revision, action }) });
@@ -48,16 +51,33 @@ export function LessonControls({ chatId, busy, onContinue, onSession }: { chatId
 		} catch (e) { setError(e instanceof Error ? e.message : "Could not update lesson"); }
 		finally { setSaving(false); }
 	}
-	return <section aria-label="Lesson progress" className="border-b border-border px-4 py-3 text-sm">
-		<div className="flex flex-wrap items-center gap-3"><Link href={session?.entryPoint === "grill" ? "/grill" : "/learn"} className="underline">{session?.entryPoint === "grill" ? "Grill" : "Learn"}</Link>
-			<strong className="rounded-full bg-accent px-3 py-1 text-foreground" aria-live="polite">{session ? labels[session.phase] : "Loading lesson…"}</strong>
-			{session && <span>{session.mode === "strict" ? "Strict mastery" : "Guided"} · {session.sections.length ? `Section ${session.sectionIndex + 1} of ${session.sections.length}` : "Preparing lesson"}</span>}
-			{session?.phase === "quick-check" && <button disabled={busy || saving} onClick={() => void act({ type: "finish-diagnostic" }, "Skip the remaining opening check and prepare my lesson outline.")} className="rounded border px-3 py-1 disabled:opacity-40">Skip quick check</button>}
-			{session?.phase === "outline" && !!session.sections.length && <button disabled={busy || saving} onClick={() => void act({ type: "start-explanation" }, "Explain the first section comprehensively.")} className="rounded border px-3 py-1 disabled:opacity-40">Start explanation</button>}
-			{session && (["explanation", "review-gaps"].includes(session.phase) || (session.entryPoint === "grill" && session.phase === "outline" && session.sections.length > 0)) && <button disabled={busy || saving} onClick={() => void act({ type: "start-grill" }, "I am ready. Start the grill for this section, focusing on any remaining gaps.")} className="rounded border px-3 py-1 disabled:opacity-40">Start Grill</button>}
-			{session?.phase === "review-gaps" && session.mode === "guided" && <button disabled={busy || saving} onClick={() => void act({ type: "continue-with-gaps" }, session.entryPoint === "grill" ? "Continue with these gaps recorded; grill the next section if there is one." : "Continue with these gaps recorded; explain the next section if there is one.")} className="rounded border px-3 py-1 disabled:opacity-40">Continue with gaps</button>}
-		</div>
-		{session && <p className="mt-2 text-xs text-muted-foreground">{{ "quick-check": "Brief opening check — optional, at most three questions.", outline: "Review the graphical plan, then start when ready.", explanation: "Learning mode — explanations and worked examples. Ask follow-ups freely.", grill: "Assessment mode — solve tasks; explanations of gaps follow the assessment.", "review-gaps": "Learning mode — revisit the gaps before a fresh retest.", complete: "Lesson finished — review your map and evidence." }[session.phase]}</p>}
-		{error && <p role="alert" className="mt-2 text-error">{error}</p>}
+	return { session, error, disabled: busy || saving, act };
+}
+
+export function LessonControls({ session, error, disabled, act }: ReturnType<typeof useLessonControls>) {
+	if (!session) return error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null;
+	const { phase, sections, sectionIndex, entryPoint } = session;
+	const mode = learningModes.find(item => item.value === session.mode)!;
+	const outline = phase === "outline";
+	const progress = !outline && phase !== "complete" && sections.length > 0;
+	const grill = phase === "explanation" || phase === "review-gaps" || (outline && entryPoint === "grill" && sections.length > 0);
+	return <section aria-label="Lesson progress" className="my-3 flex flex-wrap items-start gap-2 font-ui text-sm">
+		<details className="mr-auto min-w-0 text-xs text-muted-foreground">
+			<summary className="cursor-pointer py-2 hover:text-foreground">
+				<span aria-live="polite">{outline && sections.length ? `${sections.length} section${sections.length === 1 ? "" : "s"}` : labels[phase]}
+					{progress && ` · Section ${sectionIndex + 1} of ${sections.length}`}</span>
+			</summary>
+			<p className="max-w-xs pb-2"><strong>{mode.label}</strong> · {mode.description}</p>
+			<Link className="underline" href={entryPoint === "grill" ? "/grill" : "/learn"}>Back to {entryPoint === "grill" ? "Grill" : "Learn"}</Link>
+		</details>
+		{phase === "quick-check" && <Button size="sm" variant="outline" disabled={disabled}
+			onClick={() => void act({ type: "finish-diagnostic" }, "Skip the remaining opening check and prepare my lesson outline.")}>Skip quick check</Button>}
+		{outline && sections.length > 0 && entryPoint !== "grill" && <Button size="sm" disabled={disabled}
+			onClick={() => void act({ type: "start-explanation" }, "Explain the first section comprehensively.")}>Start explanation</Button>}
+		{phase === "review-gaps" && session.mode === "guided" && <Button size="sm" variant="outline" disabled={disabled}
+			onClick={() => void act({ type: "continue-with-gaps" }, entryPoint === "grill" ? "Continue with these gaps recorded; grill the next section if there is one." : "Continue with these gaps recorded; explain the next section if there is one.")}>Continue with gaps</Button>}
+		{grill && <Button size="sm" disabled={disabled}
+			onClick={() => void act({ type: "start-grill" }, "I am ready. Start the grill for this section, focusing on any remaining gaps.")}>{phase === "review-gaps" ? "Retest" : "Start grill"}</Button>}
+		{error && <p role="alert" className="w-full text-destructive">{error}</p>}
 	</section>;
 }

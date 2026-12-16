@@ -22,7 +22,7 @@ const entries = (messages: LhMessage[], threads: SideChatThread[]) => sideConver
 const wire = (messages: LhMessage[]) => JSON.stringify(toLlmMessages(asAgentMessages(messages)));
 
 describe("append-only raw learner–helper updates", () => {
-	it("records each new raw exchange once, attributed to learner/helper and projected as user-role reference", () => {
+	it("records each new raw exchange once, attributed to learner/helper and excludes legacy copies from model input", () => {
 		const messages = [learner("start", "Explain continuity"), teacher("lesson", "The function is continuous.")];
 		const updates = entries(messages, [live]);
 		assert.equal(updates.length, 2);
@@ -30,7 +30,7 @@ describe("append-only raw learner–helper updates", () => {
 		assert.match(updates[0]!.content, /Quoted tutor passage:\nThe function is continuous\./);
 		assert.match(updates[1]!.content, /Helper:\nContinuity lets us pass the limit through the function\./);
 		const projected = toLlmMessages(asAgentMessages([...messages, ...updates]));
-		assert.equal(projected.at(-1)!.role, "user");
+		assert.deepEqual(projected, toLlmMessages(asAgentMessages(messages)));
 		assert.doesNotMatch(JSON.stringify(projected), /customType|threadId|updates|generatedSummary|toldTutor/);
 		assert.equal(nativeInputCause(updates[0]!, messages), "neutral");
 		assert.deepEqual(entries([...messages, ...updates], [live]), []);
@@ -45,7 +45,7 @@ describe("append-only raw learner–helper updates", () => {
 		assert.doesNotMatch(JSON.stringify(next), /Continuity lets/, "the ledger also stores only new suffixes, not growing full-prefix copies");
 		assert.match(next[1]!.content, /later question in the old thread/);
 		assert.deepEqual(first, unchanged);
-		assert.equal(wire([...first, ...next]).split("Continuity lets").length - 1, 1);
+		assert.equal(wire([...first, ...next]).split("Continuity lets").length - 1, 0);
 		assert.deepEqual(entries([...first, ...next], [continued]), []);
 	});
 	it("reconstructs several partial deliveries without repeating their cumulative prefix", () => {
@@ -110,12 +110,12 @@ describe("append-only raw learner–helper updates", () => {
 		const next = entries([...first, compaction], [live]);
 		assert.equal(next.length, 1); assert.doesNotMatch(next[0]!.content, /Why can we take the limit|Continuity lets/);
 	});
-	it("keeps updates invisible to transcript chrome/extraction, but available to main compaction", () => {
+	it("keeps updates invisible to transcript chrome/extraction, and out of main compaction", () => {
 		const first = teacher("lesson", "An explanation."); const updates = entries([first], [live]);
 		const view = projectView([first, ...updates, teacher("next_step", "Here is the associated check.")]);
 		assert.equal(view.length, 1); assert.equal(view[0]!.parts.filter((part) => part.type === "text").length, 2);
 		assert.doesNotMatch(sessionMarkdown([first, ...updates]), /Why can we take the limit/);
-		assert.match(serializeForSummary(updates), /LEARNER–HELPER CONVERSATION/);
+		assert.equal(serializeForSummary(updates), "");
 	});
 	it("does not feed the helper its own exchanges twice through the latest lesson", () => {
 		const messages = [teacher("lesson", "The function is continuous.")];

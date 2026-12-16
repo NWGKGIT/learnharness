@@ -31,7 +31,7 @@ const { preparePluginProblemType } = await import("../src/core/plugin-problems.t
 const { newUserMessage, pendingPluginQuestionOf, activeProblemOf, activeProblemOccurrenceOf } = await import("../src/core/native-messages.ts");
 const { sideConversationEntries } = await import("../src/core/side-chat.ts");
 
-for (const practice of [false, true]) test(`${practice ? "plugin practice submission" : "plugin question answer"}: raw side cargo triggers preflight compaction before once-only processing`, { timeout: 15000 }, async () => {
+for (const practice of [false, true]) test(`${practice ? "plugin practice submission" : "plugin question answer"}: private side exchanges do not trigger compaction or repeat processing`, { timeout: 15000 }, async () => {
 	const environmentVariables = process.env as Record<string, string | undefined>;
 	const environment = environmentVariables.NODE_ENV;
 	const global = globalThis as typeof globalThis & { __lhPlugins?: unknown };
@@ -41,7 +41,7 @@ for (const practice of [false, true]) test(`${practice ? "plugin practice submis
 	const processOnce = async () => {
 		processed++;
 		assert.equal(isTurnRunning(chat.id), true, "normal turn claim precedes processing");
-		assert.equal(chatStore.getChat(chat.id)!.messages.filter(m => m.role === "custom" && m.customType === "compaction").length, 1, "preflight already compacted without executing this callback");
+		assert.equal(chatStore.getChat(chat.id)!.messages.filter(m => m.role === "custom" && m.customType === "compaction").length, 0, "private thread size cannot trigger preflight compaction");
 		return { observed: true };
 	};
 	const definition = preparePluginQuestionType({ id: "code", label: "Code", contractVersion: 1, showThinking: true,
@@ -81,18 +81,13 @@ for (const practice of [false, true]) test(`${practice ? "plugin practice submis
 		const saved = chatStore.getChat(chat.id)!;
 		const promptTokens = Math.ceil(composeInstructions(practice ? "practice" : "teacher").length / 4);
 		assert.ok(projectedContextTokens(canonical, promptTokens) < 80000, "saved history alone does not trigger compaction");
-		assert.ok(projectedContextTokens([...canonical, ...sideConversationEntries(saved)], promptTokens) > 80000, "only new raw side cargo crosses the trigger");
+		assert.equal(projectedContextTokens([...canonical, ...sideConversationEntries(saved)], promptTokens), projectedContextTokens(canonical, promptTokens), "historical side copies consume no tutor budget");
 		const modelFaux = createFauxCore({});
 		const model = { ...modelFaux.getModel(), provider: "offline-side-compaction", id: "route" };
 		const contexts: TranscriptContext[] = [];
 		modelFaux.setResponses([context => {
-			assert.equal(processed, 0, "compaction must not grade/process to estimate a result");
-			assert.match(JSON.stringify(context.messages), /SAVED_HISTORY_PUBLIC/);
-			assert.doesNotMatch(JSON.stringify(context.messages), /NEW_SIDE_CARGO|Host Thinking|observed/);
-			return fauxAssistantMessage("Earlier lesson summary.");
-		}, context => {
 			assert.equal(processed, 1);
-			assert.match(JSON.stringify(context.messages), /NEW_SIDE_CARGO/);
+			assert.doesNotMatch(JSON.stringify(context.messages), /NEW_SIDE_CARGO/);
 			return fauxAssistantMessage("Review after the accepted submission.");
 		}]);
 		piModels().setProvider(createProvider({ id: model.provider, models: [model], auth: { apiKey: { name: "offline", resolve: async () => ({ auth: {} }) } },
@@ -105,12 +100,8 @@ for (const practice of [false, true]) test(`${practice ? "plugin practice submis
 		const live = runningTurn(chat.id); if (live) await new Response(live.subscribe()).text();
 		await response.text();
 		assert.equal(processed, 1);
-		assert.equal(contexts.length, 2, "one real compaction request and one continuation, both offline");
-		// Assertions inside SDK/plugin callbacks can become saved error outcomes;
-		// also assert their observations and successful settlement outside them.
-		assert.match(JSON.stringify(contexts[0]!.messages), /SAVED_HISTORY_PUBLIC/);
-		assert.doesNotMatch(JSON.stringify(contexts[0]!.messages), /NEW_SIDE_CARGO|Host Thinking|observed/);
-		assert.match(JSON.stringify(contexts[1]!.messages), /NEW_SIDE_CARGO/);
+		assert.equal(contexts.length, 1);
+		assert.doesNotMatch(JSON.stringify(contexts), /NEW_SIDE_CARGO/);
 		const final = chatStore.getChat(chat.id)!;
 		const accepted = final.messages.find(m => practice ? m.role === "custom" && m.customType === "plugin-problem-submission" : m.role === "toolResult" && m.toolCallId === question!.occurrence.toolCallId);
 		const outcome = (accepted as { details?: { processing?: unknown; grading?: unknown } } | undefined)?.details;
@@ -119,13 +110,8 @@ for (const practice of [false, true]) test(`${practice ? "plugin practice submis
 		assert.ok(last?.role === "assistant");
 		assert.equal(last.stopReason, "stop");
 		assert.deepEqual(final.messages.slice(0, canonical.length), canonical, "compaction never edits saved history");
-		assert.equal(final.messages.filter(m => m.role === "custom" && m.customType === "side-question").length, 1);
-		assert.equal(sideConversationEntries(final).length, 0, "raw cargo published exactly once after admission");
-		if (!practice) {
-			const resultIndex = final.messages.findIndex(m => m.role === "toolResult" && m.toolCallId === question!.occurrence.toolCallId);
-			const sideIndex = final.messages.findIndex(m => m.role === "custom" && m.customType === "side-question");
-			assert.ok(resultIndex >= 0 && resultIndex < sideIndex, "genuine tool result precedes delivered side updates");
-		}
+		assert.equal(final.messages.filter(m => m.role === "custom" && m.customType === "side-question").length, 0);
+		assert.deepEqual(final.sideChats, saved.sideChats);
 	} finally {
 		await compactionInFlight(chat.id);
 		if (environment === undefined) delete environmentVariables.NODE_ENV; else environmentVariables.NODE_ENV = environment;

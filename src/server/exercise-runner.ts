@@ -27,7 +27,7 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 		if (!image || !/^sha256:[a-f0-9]{64}$/.test(image)) throw new Error("Exercise runtimes are not configured. Run scripts/setup-runners.mjs after installing the images.");
 		directory = await mkdtemp(path.join(tmpdir(), "learnharness-exercise-"));
 		const adapter = adapters[run.language];
-		await writeFile(path.join(directory, adapter.filename), run.source);
+		await writeFile(path.join(/* turbopackIgnore: true */ directory, adapter.filename), run.source);
 		let bytes = 0;
 		for (const stage of ["compile", "execute"] as const) {
 			const command = stage === "compile" ? adapter.compile : adapter.run;

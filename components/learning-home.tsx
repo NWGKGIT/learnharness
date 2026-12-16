@@ -1,4 +1,5 @@
 "use client";
+import { LearningModePicker } from "./learning-mode";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DraftShell } from "./new-session";
@@ -10,7 +11,7 @@ export function LearningHome({ initialTopic = "", entryPoint = "lesson", initial
 	const router = useRouter();
 	const [topic, setTopic] = useState(initialTopic);
 	const topicRef = useRef(initialTopic);
-	const [mode, setMode] = useState("");
+	const [mode, setMode] = useState<"" | "guided" | "strict">("");
 	const [busy, setBusy] = useState(false);
 	const starting = useRef(false);
 	const created = useRef<{ identity: string; id: string } | null>(null);
@@ -44,11 +45,7 @@ export function LearningHome({ initialTopic = "", entryPoint = "lesson", initial
 			placeholder={entryPoint === "grill" ? "What do you want to be grilled on?" : "What do you want to learn?"}
 			sendEnabled={!!mode}
 			beforeComposer={<>
-				<label className="flex items-center gap-2 text-xs text-muted-foreground">Advancement
-					<select aria-label="Advancement" disabled={busy} value={mode} onChange={(e) => setMode(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground">
-						<option value="">Choose for this session</option><option value="guided">Guided — allow continuing with gaps</option><option value="strict">Strict mastery — demonstrate every objective</option>
-					</select>
-				</label>
+				<LearningModePicker value={mode} onChange={setMode} disabled={busy} />
 				{error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
 			</>}
 			setupCta={zeroKeys ? <ZeroKeysPill inline onOpen={() => setSetupOpen(true)} /> : !configured ? <button type="button" onClick={() => setSetupOpen(true)} className="rounded border px-3 py-1.5 text-xs">Set up your models</button> : undefined}

@@ -76,7 +76,7 @@ async function nativeRun(where: typeof cut, staged: boolean, withLearner = true,
  const combined = localBudget?.startsWith("combined-");
  const seed = newUserMessage("Initial learner"); const marker = automatic();
  const learner = { ...newUserMessage(combined ? "L".repeat(2600) : "New learner"), id: "learner-late" };
- const reference = { id: "side-combined", role: "custom", customType: "side-question", content: "S".repeat(2600), details: {}, display: false, timestamp: 2 } as AgentMessage;
+ const reference = { id: "side-combined", role: "custom", customType: "graph-context", content: "S".repeat(2600), details: {}, display: false, timestamp: 2 } as AgentMessage;
  const messages = staged ? [seed, marker] : [seed];
  const purpose = { background: staged };
  let restored = 0, committed = 0, usage = 0, settled = 0, executed = 0, handedLate = false;
@@ -189,7 +189,7 @@ for (const phase of ["first", "internal"] as const) test(`actual ${phase}-cycle 
  assert.equal(r.final.filter((m) => m.role === "assistant" && m.stopReason === "error").length, 1);
 });
 
-for (const admission of ["accepted", "denied"] as const) test(`handler publishes side delivery only after native admission: ${admission}`, async () => {
+for (const admission of ["accepted", "denied"] as const) test(`handler excludes side exchanges regardless of native admission: ${admission}`, async () => {
  epoch++; revision++; background = true; cut = admission === "denied" ? "lease" : "none"; leases = []; fetches = 0; toolFirst = false;
  await refreshChatGPTModels([model]);
  const { chatStore } = await import("../src/store/chats.ts");
@@ -220,8 +220,8 @@ for (const admission of ["accepted", "denied"] as const) test(`handler publishes
  assert.equal(fetches, admission === "denied" ? 0 : 1); assert.deepEqual(leases, [admission === "denied"]);
  const saved = chatStore.getChat(chat.id)!;
  assert.deepEqual(saved.messages.slice(0, original.length), original); assert.deepEqual(saved.sideChats, threads);
- assert.equal(saved.messages.filter((m) => m.role === "custom" && m.customType === "side-question").length, admission === "denied" ? 0 : 2);
- assert.equal(sideConversationEntries(saved).length, admission === "denied" ? 2 : 0, "unadmitted references must stay deliverable");
+ assert.equal(saved.messages.filter((m) => m.role === "custom" && m.customType === "side-question").length, 0);
+ assert.equal(sideConversationEntries(saved).length, 2, "saved threads remain intact");
 });
 
 test("full native record reconstruction preserves original causes and reports genuine ambiguity", () => {
