@@ -29,7 +29,7 @@ in-app cheat sheet. See [Getting started](getting-started.md) for setup.
 Surface-specific actions require their surface to be mounted. Bare shortcuts
 such as **?** and **F2** do not fire while typing; modifier shortcuts still do.
 
-In an active lesson, **Mod+J** opens the side-question editor. Reopening remembers
+In an active lesson, choose **Side questions** or press **Mod+J** to open the split panel. Select tutor text or code and choose **Ask on the side** to quote it. The helper can read the lesson. Saved side exchanges stay out of tutor requests, summaries and session search. Earlier replies and summaries may still reflect exchanges shared by older versions. Reopening remembers
 your last Pin or Unpin choice in browser storage. The desktop app may forget this
 choice after a restart. When floating, the editor opens above the composer or the
 question or practice dock that replaces it, overlapping the dock if space is tight.

@@ -134,7 +134,7 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 			</div>}
 			<div ref={scrollRef} data-side-scroll="" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto font-prose">
 				{!state.messages.length && !state.answering && <p className="font-ui text-xs text-muted-foreground">
-					Saved with this session. Your tutor can use these exchanges in the main chat.
+					Saved with this session. These exchanges stay out of your tutor’s context.
 				</p>}
 				{state.messages.map((message) => (
 					<div key={message.id} data-testid={message.role === "user" ? "side-learner-message" : "side-helper-message"} className={message.role === "user" ? "ml-auto flex w-fit max-w-[70%] flex-col gap-1.5 rounded-xl bg-muted px-3 py-2 text-sm [overflow-wrap:anywhere]" : "flex flex-col gap-1.5 text-sm"}>

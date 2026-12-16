@@ -35,13 +35,10 @@ test("recovers original pose, answer, and order across compaction without mistak
 	assert.doesNotMatch(JSON.stringify(checked), /scratchpad|opaque-fixture-signature|synthetic summary/i);
 });
 
-test("side exchanges keep their original speaker and anchor, without internal delivery copies", () => {
+test("tutor evidence excludes original side exchanges and historical delivery copies", () => {
 	const evidence = project(cuedCheck);
-	assert.deepEqual(evidence.sideMessages.map(row => [row.messageId, row.role, row.anchorMessageId]), [
-		["side_rate_question", "user", "msg_teach_prose"], ["side_rate_answer", "assistant", "msg_teach_prose"],
-	]);
-	assert.ok(evidence.sideMessages[1]!.atMs! < evidence.events.find(row => row.kind === "answer")!.atMs!);
-	assert.doesNotMatch(JSON.stringify(evidence.events), /units of the output of the inner function/);
+	assert.deepEqual(evidence.sideMessages, []);
+	assert.doesNotMatch(JSON.stringify(evidence), /units of the output of the inner function/);
 });
 
 test("rejects structurally malformed records rather than silently reporting complete coverage", () => {

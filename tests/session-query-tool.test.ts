@@ -69,7 +69,7 @@ test("a fresh prober can retrieve both attempts, distinguish prior cues and pose
 			assert.ok(Number(uncued[1]) < Number(cued[1]));
 			assert.deepEqual(uncued.slice(7), [0, 0]);
 			assert.deepEqual(cued.slice(4, 6), [1, 90]);
-			assert.deepEqual(cued.slice(7), [1, 1]);
+			assert.deepEqual(cued.slice(7), [1, 0]);
 			assert.ok(Number(cued[7]) > 0);
 			return fauxAssistantMessage([fauxToolCall("grep_sessions", { pattern: "seconds cancel", session_id: cuedCheck.id }, { id: "wording" })], { stopReason: "toolUse" });
 		},
@@ -149,9 +149,9 @@ test("side and research worker prompts do not inherit main-session evidence doct
 	assert.equal(result, "Offline research result.");
 });
 
-test("running queries see fresh saves and original side and practice evidence", async () => {
+test("running queries see fresh saves and practice evidence without private side threads", async () => {
 	const side = await querySavedSessions("SELECT role,anchor_message_id FROM side_messages ORDER BY message_index");
-	assert.deepEqual(side.rows, [["user", "msg_teach_prose"], ["assistant", "msg_teach_prose"]]);
+	assert.deepEqual(side.rows, []);
 	const kind = await querySavedSessions(`SELECT kind FROM sessions WHERE session_id='${assistedPractice.id}'`);
 	assert.deepEqual(kind.rows, [["practice"]]);
 	const work = await querySavedSessions("SELECT outcome,rung,miss_class,pose_message_index FROM events WHERE kind='outcome'");

@@ -1047,7 +1047,7 @@ export function Chat({
 		[chatId, citeInput],
 	);
 	// One durable companion per explanation/check, in teaching AND practice.
-	// Main requests append new raw exchanges from every thread; closing only hides the UI.
+	// Closing hides the UI. Only the side helper reads these exchanges.
 	const workingRef = useRef("");
 	const sideThread = useSideThread(chatId, nativeMessages, () => {
 		// Plugin editors own opaque answer/submission values. Only host Thinking

@@ -258,23 +258,19 @@ function cleanCall(call: CallOccurrence, nativeErrors: ReadonlyMap<string, { eve
 	return !terminal || terminal.index <= position.messageIndex || !nativePoseBlocked(owner, [terminal.event]);
 }
 
-function sideEvidence(record: ChatRecord): SideEvidenceMessage[] | null {
-	const out: SideEvidenceMessage[] = [];
-	if (record.sideChats === undefined) return out;
-	if (!Array.isArray(record.sideChats)) return null;
+// Validate the file for coverage reporting, without projecting any thread content.
+function validSideThreads(record: ChatRecord): boolean {
+	if (record.sideChats === undefined) return true;
+	if (!Array.isArray(record.sideChats)) return false;
 	const ids = new Set<string>();
 	for (const thread of record.sideChats) {
-		if (!thread || !text(thread.id) || !Array.isArray(thread.messages) || ids.has(thread.id)) return null;
+		if (!thread || !text(thread.id) || !Array.isArray(thread.messages) || ids.has(thread.id)) return false;
 		ids.add(thread.id);
-		for (const [messageIndex, entry] of thread.messages.entries()) {
-			if (!entry || !text(entry.id) || typeof entry.text !== "string" || (entry.role !== "user" && entry.role !== "assistant")) return null;
-			if (entry.pending) continue;
-			const at = typeof entry.at === "string" ? Date.parse(entry.at) : NaN;
-			out.push({ threadId: thread.id, messageIndex, messageId: entry.id, atMs: Number.isFinite(at) ? at : null, role: entry.role, text: entry.text,
-				anchorMessageId: text(thread.anchor?.messageId), anchorPartId: text(thread.anchor?.partId), anchorBlockIndex: int(thread.anchor?.blockIndex) });
+		for (const entry of thread.messages) {
+			if (!entry || !text(entry.id) || typeof entry.text !== "string" || (entry.role !== "user" && entry.role !== "assistant")) return false;
 		}
 	}
-	return out;
+	return true;
 }
 
 /** Project only original learner-facing evidence in this saved file. Do not
@@ -282,9 +278,8 @@ function sideEvidence(record: ChatRecord): SideEvidenceMessage[] | null {
 export function projectSessionEvidence(record: ChatRecord): SessionEvidence | null {
 	const messages = record.messages;
 	const identities = new Set(messages.map(m => m?.id));
-	if (identities.size !== messages.length || !messages.every(nativeShape)) return null;
-	const sideMessages = sideEvidence(record);
-	if (!sideMessages) return null;
+	if (!validSideThreads(record) || identities.size !== messages.length || !messages.every(nativeShape)) return null;
+
 	const byOwner = occurrences(messages);
 	const nativeErrors = new Map<string, { event: LhMessage; index: number }>();
 	for (const [index, event] of messages.entries()) {
@@ -363,5 +358,6 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 			}
 		}
 	}
-	return { events, sideMessages };
+	// Retain the older SQL schema without exposing saved side threads.
+	return { events, sideMessages: [] };
 }

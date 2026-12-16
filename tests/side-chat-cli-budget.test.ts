@@ -28,7 +28,6 @@ const { runningTurn } = await import("../src/server/turn-runs.ts");
 const { catalogContextLimits } = await import("../src/server/model-catalog.ts");
 const { buildAnswer, normalizeOptions, resolveCorrect } = await import("../src/core/question-core.ts");
 const { newUserMessage } = await import("../src/core/native-messages.ts");
-const { sideConversationEntries } = await import("../src/core/side-chat.ts");
 const { estimateContextTokens, compactionCutIndex } = await import("../src/core/compaction.ts");
 const { SIDE_CONTEXT_BUDGET_ERROR, nativeSideBudget } = await import("../src/server/side-context-budget.ts");
 
@@ -60,7 +59,7 @@ describe("Antigravity native context budget", () => {
 	});
 });
 
-describe("session CLI window × raw side delivery", () => {
+describe("side exchanges never affect CLI context budgets", () => {
 	for (const scenario of ["initial", "internal", "first-steer", "internal-steer", "first-steer-overflow", "internal-steer-overflow", "retry-local", "retry-real-error", "fresh-missing", "internal-fresh-missing", "wrong-model", "reserve-overflow"] as const) {
 		it(scenario, async () => {
 			writeSettings({ claudeCode: { enabled: true }, compaction: { thresholdTokens: 45_000 }, graph: { enabled: false } });
@@ -105,30 +104,23 @@ describe("session CLI window × raw side delivery", () => {
 					queueMicrotask(() => { stream.push({ type: "done", reason: first ? "toolUse" : "stop", message }); stream.end(message); }); return stream;
 				} }, validateContext: (messages) => {
 					validations.push({ sideEntries: messages.filter(m => m.role === "custom" && m.customType === "side-question").length, hasSteer: messages.some(m => (m as LhMessage).id === learner.id) });
-					opts.validateContext!(messages);
+					opts.validateContext?.(messages);
 				} });
 				if (steered && !internal) agent.steer(learner);
 				return agent;
 			}, { snapshot: () => chatStore.getChat(chat.id)?.sideChats ?? [] } as Parameters<typeof handleChatRequest>[2]);
 			assert.equal(response.status, 200); const turn = runningTurn(chat.id); if (turn) await new Response(turn.subscribe()).text();
-			const rejected = overflow || ["retry-real-error", "fresh-missing", "internal-fresh-missing", "wrong-model"].includes(scenario);
-			assert.equal(contexts.length, internal ? rejected ? 1 : 2 : rejected ? 0 : 1);
+			assert.equal(contexts.length, internal ? 2 : 1);
 			assert.equal(reads, internal ? 1 : 0);
 			const saved = chatStore.getChat(chat.id)!;
 			assert.deepEqual(saved.messages.slice(0, original.length), JSON.parse(JSON.stringify(original)), "never rewrite native input/history or saved failures");
 			assert.deepEqual(saved.sideChats, threads);
 			assert.equal(saved.messages.filter(m => m.role === "toolResult" && m.toolCallId === "check").length, 1, "answer remains durable exactly once");
-			assert.equal(saved.messages.filter(m => m.role === "custom" && m.customType === "side-question").length, rejected ? 0 : 2);
-			assert.equal(sideConversationEntries(saved).length, rejected ? 2 : 0);
+			assert.equal(saved.messages.filter(m => m.role === "custom" && m.customType === "side-question").length, 0);
+			assert.doesNotMatch(JSON.stringify(contexts), /Small side question|X{100}/);
 			if (steered) {
 				assert.equal(saved.messages.filter(m => m.id === learner.id).length, 1);
-				assert.deepEqual(validations.at(-1), { sideEntries: 2, hasSteer: true }, "overflow is caught on actual assembled post-steering context");
-			}
-			if (rejected) {
-				const last = saved.messages.at(-1)!; assert.equal(last.role, "assistant"); if (last.role === "assistant") assert.equal(last.errorMessage, SIDE_CONTEXT_BUDGET_ERROR);
-			} else {
-				const wire = JSON.stringify(contexts.at(-1)!.messages);
-				for (const entry of sideConversationEntries({ messages: [], sideChats: threads })) assert.ok(wire.includes(JSON.stringify(entry.content)), "all raw exchanges reach the wire intact");
+				assert.deepEqual(validations.at(-1), { sideEntries: 0, hasSteer: true });
 			}
 		});
 	}

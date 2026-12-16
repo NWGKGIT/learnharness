@@ -11,14 +11,14 @@ const parameters = Type.Object({
 	ignoreCase: Type.Optional(Type.Boolean({ description: "Match without case sensitivity (default false)." })),
 	session_id: Type.Optional(Type.String({ minLength: 1, description: "Restrict to this exact saved session ID." })),
 	limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Maximum hits (default 20)." })),
-	context: Type.Optional(Type.Integer({ minimum: 0, maximum: 2, description: "Adjacent evidence rows to show on either side (default 0); side context stays in its own thread." })),
+	context: Type.Optional(Type.Integer({ minimum: 0, maximum: 2, description: "Adjacent evidence rows to show on either side (default 0)." })),
 }, { additionalProperties: false });
 
-const description = `Find where text appears in saved teaching or practice evidence. One session can have many main events and multiple independent side threads. Compaction does not remove original saved evidence. This searches the same evidence as \`query_sessions\`, not the graph or raw files. Titles label hits; they are not searched.
+const description = `Find where text appears in saved teaching or practice evidence. Side questions are excluded. Compaction does not remove original saved evidence. This searches the same evidence as \`query_sessions\`, not the graph or raw files. Titles label hits; they are not searched.
 
-Match fields independently (including multiline text): \`events.text\`, \`context\`, \`other_text\`, \`thinking\`, \`reading_thinking\`, \`reveal_text\`, the decoded labels in \`options_json\` and \`choices_json\`, and \`side_messages.text\`. It returns at most the first match per field per row, in session-ID and saved-source order, not relevance or recency order.
+Match fields independently (including multiline text): \`events.text\`, \`context\`, \`other_text\`, \`thinking\`, \`reading_thinking\`, \`reveal_text\`, the decoded labels in \`options_json\` and \`choices_json\`,. It returns at most the first match per field per row, in session-ID and saved-source order, not relevance or recency order.
 
-A hit names its \`table\`, \`session_id\`, \`message_index\` and matched \`field\`, plus \`part_index\` for main events or \`thread_id\` for side messages. Plain fields give a one-based character \`offset\` for SQLite \`substr\` (if \`byte_offset\` is present, an embedded NUL requires slicing \`CAST(field AS BLOB)\` instead). An option or choice hit gives the first matching label's zero-based \`entry_index\` into the JSON array, not an offset into its serialization. The \`snippet\` is a short excerpt around the match, at most 500 characters. Any neighboring excerpts are separately labeled as \`context\` and do not count as hits.
+A hit names its \`table\`, \`session_id\`, \`message_index\` and matched \`field\`, plus \`part_index\` for main events. Plain fields give a one-based character \`offset\` for SQLite \`substr\` (if \`byte_offset\` is present, an embedded NUL requires slicing \`CAST(field AS BLOB)\` instead). An option or choice hit gives the first matching label's zero-based \`entry_index\` into the JSON array, not an offset into its serialization. The \`snippet\` is a short excerpt around the match, at most 500 characters. Any neighboring excerpts are separately labeled as \`context\` and do not count as hits.
 
 For example, after a hit in \`events.thinking\` at offset 850: \`SELECT substr(thinking,800,400),pose_message_index,pose_part_index FROM events WHERE session_id='chat_example' AND message_index=12 AND part_index=0;\` Use the hit's exact coordinates. For questions such as comparing unaided and hinted attempts, go directly to SQL when the recorded kinds and outcomes give you the constraints you need; neither call requires the other.
 

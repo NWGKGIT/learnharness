@@ -38,7 +38,7 @@ import type { PlanTree } from "./contracts/plan.ts";
 import { derivePlanStatusesLh, derivedNodeStatus } from "./contracts/plan.ts";
 import { COMPACTED_HISTORY_HEADER } from "./contracts/chat.ts";
 import type { LhMessage, LhMarkerMessage } from "./native-messages.ts";
-import { newMessageId } from "./native-messages.ts";
+import { isSideQuestionMarker, newMessageId } from "./native-messages.ts";
 import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
 import { antigravityContextUsed } from "./context-usage.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
@@ -235,7 +235,7 @@ function isFailedAssistant(message: LhMessage): boolean {
 function cutMessage(message: LhMessage): LhMessage | null {
 	if (message.role !== "custom") return message;
 	if (["compaction", "plan-block", "problem-dismissed"].includes(message.customType)) return null;
-	if (message.customType === "side-question" && !message.content) return null; // an empty marker has no model-visible text
+	if (isSideQuestionMarker(message)) return null;
 	return message;
 }
 
@@ -393,9 +393,8 @@ export function serializeForSummary(messages: readonly LhMessage[]): string {
 		} else if (role === "custom") {
 			const marker = m as LhMarkerMessage;
 			if (marker.customType === "plan-block") continue; // UI-only
-			if (marker.customType === "side-question" && !marker.content) continue;
-			if (marker.customType === "side-question") lines.push(`[LEARNER–HELPER CONVERSATION] ${citationsToReadableText(marker.content)}`);
-			else lines.push(`[SYSTEM NOTE] ${marker.customType === "practice-thinking" ? citationsToReadableText(marker.content) : marker.content}`);
+			if (isSideQuestionMarker(marker)) continue;
+			lines.push(`[SYSTEM NOTE] ${marker.customType === "practice-thinking" ? citationsToReadableText(marker.content) : marker.content}`);
 		}
 	}
 	return lines.join("\n\n");

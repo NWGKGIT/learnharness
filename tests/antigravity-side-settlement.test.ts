@@ -241,14 +241,8 @@ test("cold native side continuation metadata never becomes a failed helper deliv
 	await new Response(turn.subscribe()).text();
 	assert.equal(contexts.length, 1);
 	const modelContext = JSON.stringify(contexts[0]);
-	assert.match(modelContext, /Helper:\\nDurable native side answer/);
-	assert.doesNotMatch(modelContext, /helper reply failed|model metadata is not available yet|native continuation is not synchronized/);
-	const saved = chatStore.getChat(chat.id)!;
-	const helperMarker = saved.messages.find(message => message.role === "custom" && message.customType === "side-question" && message.content.includes("Durable native side answer"));
-	assert(helperMarker?.role === "custom");
-	const update = (helperMarker.details as { updates: Array<{ role: string; text: string; error?: string }> }).updates[0];
-	assert.deepEqual({ role: update?.role, text: update?.text, error: update?.error }, { role: "assistant", text: "Durable native side answer", error: undefined });
-	assert.doesNotMatch(helperMarker.content, /failed|incomplete|metadata/);
+	assert.doesNotMatch(modelContext, /Durable native side answer|helper reply failed|model metadata is not available yet|native continuation is not synchronized/);
+	assert.ok(!chatStore.getChat(chat.id)!.messages.some(m => m.role === "custom" && m.customType === "side-question"));
 	assert.deepEqual(chatStore.getSideAntigravityResume(chat.id, completed.id), ref, "main delivery did not invalidate the side authority");
 	setAntigravityModels([engine.model]);
 	assert.equal(sideChats.list(chat.id)!.threads[0]!.messages.at(-1)?.error, undefined, "hydration restores the original completed side view");

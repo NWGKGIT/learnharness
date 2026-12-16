@@ -46,7 +46,7 @@ import { preparePluginProblemSubmission, requirePluginProblemTarget, type Proble
 import { providerKeyPresent } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
-import { closeLiveAcpSession, verifyAcpResumePrefix } from "../agent/antigravity/acp-agent.ts";
+import { closeLiveAcpSession } from "../agent/antigravity/acp-agent.ts";
 import { markUnsynchronizedNativePose, nativePoseError, NativePoseSettlementError, settleNativeResume } from "./antigravity-pose.ts";
 import {
 	extractionEnabled,
@@ -58,17 +58,16 @@ import { modelsNotConfigured, providerKeyMissing as providerKeyMissingEnvelope, 
 import { beginTurn, endTurn, isTurnRunning } from "./turn-liveness.ts";
 import { claimPreparingTurn, type TurnPreparation } from "./turn-preparation.ts";
 import { applyParkedDismissal } from "./dismissal-park.ts";
-import { sideConversationEntries } from "../core/side-chat.ts";
-import { sideChats, type SideChatService } from "./side-chat.ts";
+import { isSideQuestionMarker } from "../core/native-messages.ts";
+import type { SideChatService } from "./side-chat.ts";
 import { savedSessionMemory } from "./session-query/evidence.ts";
-import { ANTIGRAVITY_SIDE_CONTEXT_BUDGET_ERROR, SIDE_CONTEXT_BUDGET_ERROR, nativeSideBudget, sideBudgetRetryDrops, sideContextWindow } from "./side-context-budget.ts";
+import { sideBudgetRetryDrops } from "./side-context-budget.ts";
 import { registerTurn, rememberTurnFailure, unregisterTurn } from "./turn-runs.ts";
 import { persistTurn, triggerExtraction, TurnPersistenceError } from "./turn-service.ts";
 import { hasProbeDone, hasUnresolvedQuestion, isNeutralTailMarker, pendingPluginQuestionOf, pluginQuestionCallsOf, pluginQuestionResultMatches, questionCallsOf } from "../core/native-messages.ts";
 import { readPluginQuestionMessageAnnotation, samePluginQuestionOccurrence, type PluginQuestionOccurrence } from "../core/plugin-questions.ts";
 import { composeInstructions } from "../agent/teacher-agent.ts";
-import { ensureCompacted, kickCompaction, effectiveThresholdTokens, projectedContextTokens, compactionInFlight } from "./compaction.ts";
-import { COMPACTION_RESERVE_TOKENS } from "../core/compaction.ts";
+import { ensureCompacted, kickCompaction, effectiveThresholdTokens, compactionInFlight } from "./compaction.ts";
 import { catalogContextLimits, refreshConnectionCatalog } from "./model-catalog.ts";
 import { emit } from "../core/events.ts";
 import { settledTurnResponse } from "./turn-runs.ts";
@@ -264,7 +263,7 @@ setFileAccessPolicy(fileAccessPolicy);
 export async function handleChatRequest(
 	req: Request,
 	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean }) => TeachingAgent,
-	sideContext: Pick<SideChatService, "snapshot"> = sideChats,
+	_sideContext?: Pick<SideChatService, "snapshot">,
 ): Promise<Response> {
 	let body: { chatId?: unknown; input?: unknown } | null;
 	try {
@@ -284,7 +283,7 @@ export async function handleChatRequest(
 		}
 		throw err;
 	}
-	return handleChatInput(chatId, input, buildAgent, sideContext);
+	return handleChatInput(chatId, input, buildAgent);
 }
 
 /**
@@ -296,7 +295,7 @@ export async function handleChatInput(
 	chatId: string,
 	input: TurnInput,
 	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean }) => TeachingAgent,
-	sideContext: Pick<SideChatService, "snapshot"> = sideChats,
+	_sideContext?: Pick<SideChatService, "snapshot">,
 ): Promise<Response> {
 	await reconcilePluginQuestionCompatibility(stores.chatStore, chatId);
 	const initialRecord = stores.chatStore.getChat(chatId);
@@ -417,13 +416,9 @@ export async function handleChatInput(
 	// because compaction appends the marker.
 	const callPurpose = { background: input.type === "steers" || (input.type === "continue" && reconstructRequestCause(record.messages) !== "foreground") };
 	let requestCycle: SubscriptionRequestCycle | undefined;
-	const tentativeSideIds = new Set<string>();
-	const admittedSideIds = new Set<string>();
-	let preparedSideIds = new Set<string>();
-	const admitSideContext = () => { for (const id of preparedSideIds) admittedSideIds.add(id); };
 	const lifecycle: SubscriptionDispatchLifecycle = {
 		captured: (scope) => requestCycle?.captured(scope),
-		beforeDispatch: (scope) => { requestCycle?.beforeDispatch(scope); admitSideContext(); },
+		beforeDispatch: (scope) => { requestCycle?.beforeDispatch(scope); },
 		noDispatch: (kind) => requestCycle?.noDispatch(kind),
 	};
 	let conversationEngine: PiEngine;
@@ -459,38 +454,8 @@ export async function handleChatInput(
 	const thresholdTokens = effectiveThresholdTokens(effective.compaction?.thresholdTokens, contextWindow);
 	const systemPromptTokens = Math.ceil(composeInstructions(record.kind === "practice" ? "practice" : "teacher",
 		undefined, effective.agent.tools[QUERY_SESSIONS_TOOL] !== false).length / 4);
-	const estimateModel = effective.compaction.includeReasoning ? conversationEngine.model : undefined;
 	const nativeConversation = !buildAgent && conversation.provider === ANTIGRAVITY_PROVIDER;
 	const writeOptions = nativeConversation ? { nativeSettlement: true } : undefined;
-	let nativePromptAdmitted = false;
-	const nativeBudget = (messages: readonly LhMessage[]) => {
-		const live = messages.filter(message => (message as { role: string }).role !== "system");
-		const reference = record.antigravityResume;
-		const modelId = conversationEngine.model.id;
-		// A retained ref is only a hint. In particular, the native budget's
-		// delta estimator does not count intervening other-provider responses.
-		if (nativePromptAdmitted || !reference || live.slice(reference.messageCount).some(message => message.role === "assistant" && message.stopReason !== "error" && message.stopReason !== "aborted"))
-			return nativeSideBudget(live, modelId, 0, nativePromptAdmitted);
-		const proved = verifyAcpResumePrefix({ owner: chatId, reference, messages: live.slice(0, reference.messageCount), modelId, thinkingLevel: conversationEngine.level ?? "off" });
-		return nativeSideBudget(live, modelId, proved ? reference.messageCount : 0, false);
-	};
-	const fitsSideContext = (messages: readonly LhMessage[]) => {
-		if (nativeConversation) return nativeBudget(messages) === "fits";
-		const live = messages.filter((message) => (message as { role: string }).role !== "system");
-		// Hard admission is not the compaction trigger. CLI capacity comes from
-		// this request's latest matching session report, never catalog placeholders.
-		// Re-resolve at every gate: new responses/compaction can invalidate it.
-		// Retry's transient SDK prefix omits ALL tail failures. Keep the saved
-		// history in the metadata-only view so omission cannot revive a report
-		// invalidated by a genuine provider failure. New live responses win.
-		const saved = (conversation.provider === CLAUDE_CODE_PROVIDER || conversation.provider === ANTIGRAVITY_PROVIDER) ? stores.chatStore.getChat(chatId)?.messages ?? [] : [];
-		const savedIds = new Set(saved.map((message) => message.id));
-		const reportHistory = saved.length ? [...saved, ...live.filter((message) => !savedIds.has(message.id))] : live;
-		const window = sideContextWindow(reportHistory, conversationEngine.model, contextWindow, input.type === "retry");
-		const budget = window === undefined ? thresholdTokens : Math.max(1, window - Math.min(COMPACTION_RESERVE_TOKENS, conversationEngine.model.maxTokens));
-		return projectedContextTokens(live, systemPromptTokens, estimateModel) <= budget;
-	};
-	const sideBudgetError = () => new Error(nativeConversation ? ANTIGRAVITY_SIDE_CONTEXT_BUDGET_ERROR : SIDE_CONTEXT_BUDGET_ERROR);
 	const beforeCompaction = record.messages;
 	await ensureCompacted(
 		{
@@ -502,37 +467,6 @@ export async function handleChatInput(
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
-			projectMessages: (current) => {
-				try {
-					if (input.type === "plugin-question-answer" || input.type === "plugin-problem-submission") {
-						// The processed result does not exist yet. Count only saved
-						// history + raw side cargo, never a guessed result or an early
-						// plugin callback. The exact assembled request is checked later.
-						if (input.type === "plugin-question-answer") {
-							const pending = pendingPluginQuestionOf(current.messages);
-							if (!pending || pending.questionId !== input.questionId || !samePluginQuestionOccurrence(pending.occurrence, input.occurrence)) return current.messages;
-							if (questionCallsOf(current.messages).length || pluginQuestionCallsOf(current.messages).some(call =>
-								(call.status === "answerable" || call.status === "unreadable") && !samePluginQuestionOccurrence(call.occurrence, pending.occurrence))) return current.messages;
-						} else {
-							requirePluginProblemTarget(current, input);
-							if (hasUnresolvedQuestion(current.messages)) return current.messages;
-						}
-						const updates = sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) });
-						return updates.length ? [...current.messages, ...updates] : current.messages;
-					}
-					const next = input.type === "steers" ? input.steers.filter((entry) => !steerDelivered(current.messages, entry.id)) : inputAppends(current, input);
-					const after = [...current.messages, ...next];
-					if (hasUnresolvedQuestion(after)) return current.messages;
-					const updates = sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) }, after);
-					if (!updates.length) return current.messages;
-					const projected = [...current.messages, ...(input.type === "answer" || input.type === "retry-question" ? [...next, ...updates] : [...updates, ...next])];
-					const omitted = input.type === "retry" ? retryDrops(current.messages) : new Set<string>();
-					return projected.filter((message) => !omitted.has(message.id));
-				} catch (error) {
-					if (error instanceof ChatInputError) return current.messages; // normal input validation follows the gate
-					throw error;
-				}
-			},
 		},
 		chatId,
 	);
@@ -681,34 +615,15 @@ export async function handleChatInput(
 	// truth instead of the pre-answer record. (Wave C: the wake's markers
 	// ride this same write-ahead - the pump de-queued them at fire, so this
 	// is the ONLY copy ever appended.)
-	// Prospectively check new exchanges from ALL threads for early automatic
-	// refusal. This snapshot does not authorize the final assembled request;
-	// SDK preparation re-collects live text and validates queued steering too.
-	const sideContextSnapshots = sideContext.snapshot(chatId);
-	const afterInput = [...record.messages, ...appends];
-	const sideQuestions = hasUnresolvedQuestion(afterInput) ? [] : sideConversationEntries({
-		messages: record.messages, sideChats: sideContextSnapshots,
-	}, afterInput);
-	const withSideQuestions = input.type === "answer" || input.type === "retry-question" || input.type === "plugin-question-answer" ? [...appends, ...sideQuestions] : [...sideQuestions, ...appends];
-	const prospective = [...record.messages, ...withSideQuestions].filter((message) => !retryOmissions.has(message.id));
-	const sideContextBlocked = sideQuestions.length > 0 && !fitsSideContext(prospective);
-	// An automatic batch has not been admitted; refuse it without persisting
-	// its markers. Its existing caller retains/restores the queued work.
-	if (sideContextBlocked && isSubscriptionProvider(conversation.provider) && input.type === "steers") {
-		endTurn(chatId);
-		return new Response(sideBudgetError().message, { status: 400 });
-	}
-	// Only the learner/automatic input is write-ahead. Raw exchanges are
-	// already durable in sideChats; their delivery entries join the SDK
-	// request at its preparation boundary, and publish only if admitted.
 	const merged = [...record.messages, ...appends];
 	// Retry preserves every persisted attempt. Pi needs a non-assistant
 	// tail to start continue(), so its temporary history omits the trailing
 	// failures only. Count that SAME temporary prefix at settlement, or the
 	// retained failures would make persistTurn skip genuinely new output.
-	const agentMessages = input.type === "retry" ? merged.filter((m) => !retryOmissions.has(m.id)) : merged;
+	// Keep legacy delivery markers on disk, outside every provider's live prefix.
+	const agentMessages = merged.filter(m => !isSideQuestionMarker(m) && !(input.type === "retry" && retryOmissions.has(m.id)));
 	const stagedAutomatic = isSubscriptionProvider(conversation.provider) && input.type === "steers";
-	let persistBaseCount = stagedAutomatic ? record.messages.length : agentMessages.length;
+	let persistBaseCount = agentMessages.length - (stagedAutomatic ? appends.length : 0);
 	try {
 		// Other providers append to the canonical record without mutating its
 		// native session. Keep the saved hint; AGY re-proves it before reuse.
@@ -777,12 +692,11 @@ export async function handleChatInput(
 		scopeCurrent: (scope) => connectionScopeCurrent(conversation.provider, scope),
 		commitStaged: () => {
 			stores.chatStore.saveMessages(chatId, merged, writeOptions);
-			persistBaseCount = merged.length;
+			persistBaseCount = agentMessages.length;
 			noteSteersDurable(chatId, merged);
 		},
 		restoreAutomatic: (automaticIds, retainedIds) => restoreUncommittedAutomatic(chatId, constructed, automaticIds, retainedIds),
 	});
-	let pendingSideBudgetError: Error | undefined;
 	const nativeAcp = nativeConversation;
 	const nativeInputs = nativeAcp ? new NativeConfirmedInputs(agentMessages) : undefined;
 	const nativeInputStart = () => {
@@ -810,62 +724,10 @@ export async function handleChatInput(
 				historyHandoff: { inputStart: nativeInputStart(), requiredBatch },
 			},
 			onNativePromptDispatched: (messages) => {
-				// Each actual ACP prompt admits its own snapshot, including
-				// overlapping native steering prompts. A failed setup or local
-				// context refusal must leave undelivered references pending.
-				nativePromptAdmitted = true;
 				nativeInputs?.notePrompt(messages);
-				for (const message of messages) {
-					const id = (message as LhMessage).id;
-					if (tentativeSideIds.has(id)) admittedSideIds.add(id);
-				}
 			},
 		} : {}),
 		messages: asAgentMessages(agentMessages),
-		validateContext: (messages) => {
-			// This is the SDK's ACTUAL request, after both prepared references
-			// and already-drained steering have joined it. A pre-queue estimate
-			// cannot authorize this combined payload.
-			preparedSideIds = new Set(messages.map((message) => (message as LhMessage).id).filter((id) => tentativeSideIds.has(id)));
-			if (pendingSideBudgetError || (preparedSideIds.size > 0 && !fitsSideContext(messages as readonly LhMessage[]))) {
-				pendingSideBudgetError = sideBudgetError();
-				const rejected = new Set([...tentativeSideIds].filter((id) => !admittedSideIds.has(id)));
-				// Only unadmitted reference entries are withdrawn from transient
-				// loop state. No saved prefix, learner steer or completed tool is removed.
-				constructed.state.messages = constructed.state.messages.filter((message) => !rejected.has((message as LhMessage).id));
-				requestCycle?.rejectLocalRequest(rejected);
-				throw pendingSideBudgetError;
-			}
-			// Native ACP confirms actual prompt dispatch separately. The
-			// ordinary BYOK paths have no subscription admission gate.
-			if (!requestCycle && !nativeAcp) admitSideContext();
-		},
-		contextUpdates: (messages) => {
-			pendingSideBudgetError = undefined;
-			const current = stores.chatStore.getChat(chatId);
-			if (!current) return [];
-			const saved = new Set(current.messages.map((message) => message.id));
-			// Only unsaved null-detail SDK acknowledgements are placeholders;
-			// real graded answers and legacy saved null results still resolve.
-			const live = messages.filter((message) => message.role !== "toolResult" || message.isError || message.details !== null ||
-				saved.has((message as LhMessage).id) || !(QUESTION_TOOLS as readonly string[]).includes(message.toolName)) as LhMessage[];
-			if (hasUnresolvedQuestion(live)) return [];
-			// Include the loop's already-injected entries, but don't fold saved
-			// suffixes twice. Full disk history keeps the pre-compaction ledger.
-			const pending = live.filter((message) => message.role === "custom" && message.customType === "side-question" && !saved.has(message.id));
-			const history = [...current.messages, ...pending];
-			const updates = sideConversationEntries({ messages: history, sideChats: sideContext.snapshot(chatId) });
-			// No genuine matching native report yet: defer optional exchanges,
-			// without blocking the learner's own native task or inventing a
-			// catalogue capacity/host compaction target.
-			if (updates.length && nativeAcp && nativeBudget([...live, ...updates]) === "unknown") return [];
-			if (updates.length && !fitsSideContext([...live, ...updates])) {
-				pendingSideBudgetError = sideBudgetError();
-				return []; // no delivery watermark for exchanges the model cannot receive
-			}
-			for (const update of updates) tentativeSideIds.add(update.id);
-			return asAgentMessages(updates);
-		},
 		onUsage: collectUsage,
 		toolToggles: effective.agent.tools,
 		sessionMemory: savedSessionMemory,
@@ -975,12 +837,6 @@ export async function handleChatInput(
 		const handle = runPiTurn({
 			agent: constructed,
 			requestCycle,
-			// The next-turn SDK hook covers internal calls. The steering poll
-			// supplies the same fresh cargo on the first/recovery call, with
-			// normal lifecycle events and no extra provider request.
-			beforeCycle: () => {
-				for (const message of agentOpts.contextUpdates!(constructed.state.messages)) constructed.steer(message);
-			},
 			// The coalescing window seam (COMPACTION LAW, 2026-10-09): tests
 			// tighten it via LH_UPDATE_FLUSH_MS; production rides the 100ms
 			// default in ui-stream.
@@ -1028,11 +884,7 @@ export async function handleChatInput(
 				if (preparation && !preparation.isCurrent()) return;
 				// Wave B: append only messages past the temporary agent prefix.
 				// Retry's saved record still includes its earlier failed attempts.
-				// Unadmitted reference entries cannot become delivery watermarks
-				// merely because a local/provider refusal settled the running turn.
 				const admittedMessages = turnMessages.filter((message) => {
-					const id = (message as LhMessage).id;
-					if (tentativeSideIds.has(id) && !admittedSideIds.has(id)) return false;
 					// If native steering never dispatched, leave its live registry
 					// entry pending rather than stamping it into the saved record.
 					return nativeInputs?.retain(message) ?? true;
@@ -1102,7 +954,7 @@ export async function handleChatInput(
 				// beneath-threshold record is a silent no-op. Skipped under
 				// tests (the extraction precedent — scripted chats are
 				// fixtures; the service itself is pinned directly).
-				if (process.env.NODE_ENV !== "test" && !pendingSideBudgetError && (!requestCycle || requestCycle.dispatched))
+				if (process.env.NODE_ENV !== "test" && (!requestCycle || requestCycle.dispatched))
 					kickCompaction(() => {
 						const fresh = effectiveSettings();
 						const spec = resolveConversationSpec(stores.chatStore.getChat(chatId)?.settings, fresh.models.strong);

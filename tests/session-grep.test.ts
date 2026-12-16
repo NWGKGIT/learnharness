@@ -58,17 +58,11 @@ test("grep finds a distant match in saved thinking and SQL slices the intended r
 	assert.deepEqual(found.rows, [[latePhrase, "Why does the chain rule multiply derivatives?"]]);
 });
 
-test("side locators resolve in SQL; context stays in its own thread and delivery copies do not hit", async () => {
-	const result = await grep({ pattern: "output of the inner function", context: 2 });
-	assert.equal(result.hits.length, 1);
-	const [hit] = result.hits;
-	assert.ok(hit && hit.table === "side_messages");
-	assert.deepEqual([hit.session_id, hit.thread_id, hit.message_index, hit.field, hit.snippet],
-		[second.id, originalThread.id, 1, "text", originalThread.messages[1]!.text]);
-	assert.deepEqual(hit.context?.map(row => [row.table, row.relative, row.message_index]), [["side_messages", -1, 0]]);
-	assert.deepEqual((await sql(`SELECT text FROM side_messages WHERE ${whereRow(hit)}`)).rows, [[hit.snippet]]);
-	const other = await grep({ pattern: "A different side thread", context: 2 });
-	assert.deepEqual(other.hits[0]?.context, [], "neither the previous thread nor a pending reply is context");
+test("saved, pending and historical side copies are absent from grep and SQL", async () => {
+	for (const pattern of ["output of the inner function", "A different side thread", "Unsaved partial side message"]) {
+		assert.deepEqual((await grep({ pattern, context: 2 })).hits, []);
+	}
+	assert.deepEqual((await sql("SELECT text FROM side_messages")).rows, []);
 });
 
 test("decoded display labels return exact JSON entry locators, not matches on keys or values of hidden properties", async () => {
