@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { LessonControls, useLessonControls } from "./lesson-controls";
 import { ExerciseWorkspace, type ExerciseSubmissionStatus } from "./exercise-workspace";
+import { ExerciseSubmissionCard, parseExerciseSubmission } from "./exercise-submission-card";
 import { LessonNavigation } from "./lesson-navigation";
 import {
 	computeLessonWorkspaceLayout,
@@ -1917,8 +1918,44 @@ export function Chat({
 					);
 				case "step-start":
 					return rendered(null, teach === pi ? "teach" : entries?.get(pi) ? "side-entry" : "step");
-				case "tool-coding_exercise":
-					return rendered(<div key={pi} className="my-3 rounded border p-3 text-sm">{part.state === "input-streaming" ? "Preparing and validating a coding exercise…" : <button type="button" className="underline" onClick={() => setCodeOpen(true)}>Open coding exercise</button>}</div>);
+				case "tool-coding_exercise": {
+					const input = part.input as { title?: string; language?: string; taskId?: string } | undefined;
+					const failed = part.state === "output-error";
+					const streaming = part.state === "input-streaming";
+					const lang = input?.language
+						? { java: "Java", go: "Go", python: "Python", javascript: "JavaScript", typescript: "TypeScript" }[input.language] ?? input.language
+						: undefined;
+					return rendered(
+						<div key={pi} className="my-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/50 px-3.5 py-2.5 font-ui text-xs">
+							<div className="flex min-w-0 items-center gap-2">
+								<CodeIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+								<span className="truncate font-medium text-foreground">
+									{streaming
+										? "Preparing and validating coding exercise…"
+										: input?.title ?? "Coding exercise"}
+								</span>
+								{lang && (
+									<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+										{lang}
+									</span>
+								)}
+								{failed && <span className="text-warning">Setup needed</span>}
+							</div>
+							{streaming ? (
+								<BrailleSpinner label="Validating exercise" />
+							) : (
+								<Button
+									type="button"
+									size="xs"
+									variant="outline"
+									onClick={() => openCodeWorkspace(true)}
+								>
+									Open in workspace
+								</Button>
+							)}
+						</div>,
+					);
+				}
 				case "tool-lesson_update":
 					if (part !== outlinePart || !lessonSession) return rendered(null, "plain-tool");
 					return rendered(<div key={pi} className="my-3">
@@ -2285,38 +2322,30 @@ export function Chat({
 									teachStepIndex(m.parts) === -1 ? (
 										<PhaseDivider key={`teach-${m.id || `m-${mi}`}`} phase="teach" />
 									) : null}
-									{m.role === "user" ? (
-										/* THE DOCUMENT ROW (owner round, 2026-10-05): no right-aligned
-										    bubble — the transcript reads as a document. User text is a
-										    full-width quote block: muted "You" label, muted rail,
-										    FULL-opacity text (learner words are content, not whisper).
-										    Distinguished from user thinking at a glance: thinking is
-										    collapsed + 50% italic; this is upright and present.
-										    User text renders plain — the model's LaTeX pipeline is not
-										    applied to learner-authored text ($ stays $, no surprises).
-										    Rendered WITHOUT the Message wrapper — that is the bubble. */
+									{m.role === "user" ? (() => {
+										const rawText = m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+										const parsedSubmission = isLearningLesson ? parseExerciseSubmission(rawText) : null;
+										if (parsedSubmission) {
+											return (
+												<div data-testid="user-message" data-learner-passage="" data-transcript-row="" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
+													<ExerciseSubmissionCard parsed={parsedSubmission} />
+												</div>
+											);
+										}
+										return (
 											<div
-										data-testid="user-message" data-learner-passage="" data-transcript-row=""
-										data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
-										/* THE DOCUMENT, ALL-IN (owner rounds two+three, 2026-10-07):
-										    no chat side — the user message is a full-width card-color
-										    BAND, the IDENTICAL geometry as the thinking rows: 5px band
-										    padding, the left gap matches it, the rail fills the 3ch
-										    inset (the band is the authorship mark against the agent's
-										    transparent prose). The "You" label stays — one register
-										    with the thinking labels. */
-										className="my-2 w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-card py-1 pl-[14px] pr-4 font-ui text-xs"
-									>
-												{/* The rail GROUPS (owner round 4, 2026-10-05): the YOU heading
-												    sits INSIDE the rail, same mono-xs register and same 1ch
-												    rail as the thinking rows — one quote geometry. */}
-												<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+												data-testid="user-message" data-learner-passage="" data-transcript-row=""
+												data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
+												className="my-2 w-full rounded-lg bg-card/80 px-4 py-2.5 font-ui text-xs"
+											>
+												<div className="mb-0.5 font-medium uppercase tracking-wide text-muted-foreground">You</div>
 												<div className="lh-prose whitespace-pre-wrap text-foreground">
-													<PathText text={m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")} />
+													<PathText text={rawText} />
 												</div>
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
 											</div>
-									) : (
+										);
+									})() : (
 									<Message from="assistant" className="max-w-full" data-transcript-row="" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
 									<MessageContent className="w-full">
 											{renderAssistantParts(m, mi)}
