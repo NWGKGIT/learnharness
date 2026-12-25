@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { SourceGoal, LessonMaterial } from "../core/source-library.ts";
+import type { SourceGoal, LessonMaterial, LearningSource, SourceRoadmap } from "../core/source-library.ts";
 
 export class SourceLibraryStore {
 	private db: DatabaseSync;
@@ -26,7 +26,103 @@ export class SourceLibraryStore {
 		if (!result.changes) throw new Error("This goal changed. Reload before trying again.");
 		return next;
 	}
+	rename(id: string, title: string, revision: number): SourceGoal {
+		const trimmed = title.trim();
+		if (!trimmed) throw new Error("Goal title cannot be empty.");
+		const goal = this.get(id);
+		return this.save({ ...goal, title: trimmed }, revision);
+	}
+	updateMeta(id: string, meta: { pinned?: boolean; archived?: boolean }, revision: number): SourceGoal {
+		const goal = this.get(id);
+		const next: SourceGoal = {
+			...goal,
+			...(meta.pinned !== undefined ? { pinned: meta.pinned } : {}),
+			...(meta.archived !== undefined ? { archived: meta.archived } : {}),
+		};
+		return this.save(next, revision);
+	}
+	delete(id: string, revision: number) {
+		const goal = this.get(id);
+		if (goal.revision !== revision) throw new Error("This goal changed. Reload before trying again.");
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			const result = this.db.prepare("DELETE FROM goals WHERE id=? AND revision=?").run(id, revision);
+			if (!result.changes) throw new Error("This goal changed. Reload before trying again.");
+			const removeOriginal = this.db.prepare("DELETE FROM originals WHERE id=?");
+			for (const source of goal.sources) removeOriginal.run(source.id);
+			this.db.exec("COMMIT");
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+	duplicate(id: string): SourceGoal {
+		const goal = this.get(id);
+		const suffix = " (copy)";
+		const baseTitle = goal.title.length + suffix.length > 2000 ? goal.title.slice(0, 2000 - suffix.length) : goal.title;
+		const passageIdMap = new Map<string, string>();
+		const sourceCopies: Array<{ oldId: string; source: LearningSource }> = goal.sources.map((source) => {
+			const newSourceId = randomUUID();
+			const passages = source.passages.map((passage, index) => {
+				const newPassageId = `${newSourceId}:${index + 1}`;
+				passageIdMap.set(passage.id, newPassageId);
+				return { ...passage, id: newPassageId };
+			});
+			return {
+				oldId: source.id,
+				source: {
+					...source,
+					id: newSourceId,
+					passages,
+				},
+			};
+		});
+		const copiedRoadmap: SourceRoadmap | null = goal.roadmap
+			? {
+				lessons: goal.roadmap.lessons.map((lesson) => ({
+					...lesson,
+					objectives: [...lesson.objectives],
+					passageIds: lesson.passageIds.map((pid) => passageIdMap.get(pid) ?? pid),
+				})),
+				edges: goal.roadmap.edges.map((edge) => ({ ...edge })),
+			}
+			: null;
+		const copy: SourceGoal = {
+			id: randomUUID(),
+			title: `${baseTitle}${suffix}`,
+			revision: 0,
+			sources: sourceCopies.map((entry) => entry.source),
+			roadmap: copiedRoadmap,
+			lockedAt: null,
+			status: "ready",
+			message: copiedRoadmap
+				? "Duplicated as an unlocked draft. Edit sources or regenerate the roadmap."
+				: "Duplicated as an unlocked draft.",
+			lessonIds: {},
+		};
+		this.db.exec("BEGIN IMMEDIATE");
+		try {
+			this.db.prepare("INSERT INTO goals VALUES (?,?,?)").run(copy.id, 0, JSON.stringify(copy));
+			const readOriginal = this.db.prepare("SELECT data FROM originals WHERE id=?");
+			const writeOriginal = this.db.prepare("INSERT INTO originals VALUES (?,?)");
+			for (const entry of sourceCopies) {
+				const row = readOriginal.get(entry.oldId);
+				if (row && row.data instanceof Uint8Array) {
+					writeOriginal.run(entry.source.id, row.data);
+				}
+			}
+			this.db.exec("COMMIT");
+			return copy;
+		} catch (error) {
+			this.db.exec("ROLLBACK");
+			throw error;
+		}
+	}
 	saveOriginal(id: string, data: Uint8Array) { this.db.prepare("INSERT INTO originals VALUES (?,?)").run(id, data); }
+	getOriginal(id: string): Uint8Array | undefined {
+		const row = this.db.prepare("SELECT data FROM originals WHERE id=?").get(id);
+		return row?.data instanceof Uint8Array ? row.data : undefined;
+	}
 	linkLesson(goal: SourceGoal, lessonId: string, chatId: string, material: LessonMaterial, createSession: () => void) {
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
