@@ -34,7 +34,7 @@ export class LearningWorkspaceStore {
 		const session = this.get(lessonId);
 		const section = session?.sections[session.sectionIndex]?.id;
 		const rows = this.db.prepare("SELECT body FROM coding_exercises WHERE lesson_id=? ORDER BY rowid DESC").all(lessonId);
-		return rows.map((row) => JSON.parse(String(row.body)) as CodingExercise).find((exercise) => exercise.sectionId === section) ?? null;
+		return rows.map((row) => JSON.parse(String(row.body)) as CodingExercise).find((exercise) => exercise.sectionId === (section ?? "") && (exercise.phase ?? "grill") === session?.phase) ?? null;
 	}
 	saveRun(run: ExerciseRun): void {
 		this.db.prepare("INSERT INTO exercise_runs VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body").run(run.id, run.lessonId, run.createdAt, JSON.stringify(run));
@@ -82,7 +82,8 @@ export class LearningWorkspaceStore {
 			if (validated.type === "assess") {
 				const runs = this.db.prepare("SELECT body FROM exercise_runs WHERE lesson_id=? ORDER BY rowid DESC").all(id).map((row) => JSON.parse(String(row.body)) as ExerciseRun);
 				const exercise = this.exerciseTask(id, validated.evidence.taskId);
-				const submission = exercise && runs.find((run) => run.exerciseId === exercise.id && run.purpose === "submission" && run.status !== "running");
+				if (exercise && (exercise.pendingSetup || exercise.phase && exercise.phase !== "grill")) throw new Error("Practice and pending exercises cannot be assessed.");
+				const submission = exercise && runs.find((run) => run.exerciseId === exercise.id && run.purpose === "submission" && run.status !== "running" && run.status !== "unavailable" && run.status !== "cancelled");
 				if (submission?.previouslyRevealed) validated.evidence.assisted = true;
 			}
 			const next = transitionLesson(current, validated);

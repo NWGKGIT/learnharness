@@ -2446,7 +2446,7 @@ export function Chat({
 				<AbortTurnDialog mode={abortAsk} onClose={closeAbortAsk} onConfirm={confirmAbort} busy={busy} />
 				</div>
 			</div>
-			{isLearningLesson && <ExerciseWorkspace key={chatId} lessonId={chatId} open={codeOpen} busy={busy || compacting} onClose={() => setCodeOpen(false)} onSubmit={submitExercise} onSubmissionStatus={setExerciseSubmissionStatus} />}
+			{isLearningLesson && <ExerciseWorkspace key={chatId} lessonId={chatId} open={codeOpen} onOpen={setCodeOpen} revision={lessonSession?.revision} busy={busy || compacting} onClose={() => setCodeOpen(false)} onSubmit={submitExercise} onSubmissionStatus={setExerciseSubmissionStatus} />}
 			<RightPanelRegion regionRef={rightPanelRef} onNativeClose={closeSideThread} onNativeFloat={floatSideThread} nativeTarget={surfaceTarget}
 				nativeThread={sideThread.state?.mode === "panel" ? { threadId: sideThread.state.threadId, segmentId: sideThread.state.segmentId } : undefined}
 				nativeRestored={sideThread.state?.restored} native={sideThread.state?.mode === "panel" && (
