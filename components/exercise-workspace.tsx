@@ -653,6 +653,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							anchorRef={optionsTriggerRef}
 							menuId={optionsMenuId}
 							menuLabel="Editor options"
+							testid="exercise-editor-options"
 							preferredSide="down"
 							align="right"
 							fitViewport
