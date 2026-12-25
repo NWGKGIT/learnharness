@@ -16,6 +16,7 @@ import { java } from "@codemirror/lang-java";
 import { python } from "@codemirror/lang-python";
 import { javascript } from "@codemirror/lang-javascript";
 import { go } from "@codemirror/legacy-modes/mode/go";
+import type { CodeLayoutMode } from "./lesson-layout";
 import type { ExerciseLanguage, ExerciseRun, PublicCodingExercise } from "@/src/core";
 
 function CodeEditor({
@@ -104,6 +105,10 @@ export function ExerciseWorkspace({
 	onSubmit,
 	onSubmissionStatus,
 	onClose,
+	layoutMode = "split",
+	maximized = false,
+	onToggleMaximize,
+	companionTabs,
 }: {
 	lessonId: string;
 	open: boolean;
@@ -113,7 +118,15 @@ export function ExerciseWorkspace({
 	onSubmit: (answer: string, retry: boolean, accepted: () => void, settled: () => void) => Promise<boolean>;
 	onSubmissionStatus: (status: ExerciseSubmissionStatus) => void;
 	onClose: () => void;
+	layoutMode?: CodeLayoutMode;
+	maximized?: boolean;
+	onToggleMaximize?: () => void;
+	companionTabs?: { active: "code" | "side"; onSelect: (tab: "code" | "side") => void };
 }) {
+	void layoutMode;
+	void maximized;
+	void onToggleMaximize;
+	void companionTabs;
 	const [exercise, setExercise] = useState<PublicCodingExercise | null>(null);
 	const [loadedExerciseId, setLoadedExerciseId] = useState<string | null>(null);
 	const pendingSubmission = useRef<{ id: string; source: string; language: ExerciseLanguage; taskId?: string } | null>(
@@ -325,7 +338,7 @@ Passing tests alone does not establish conceptual mastery.`;
 		<aside
 			id="exercise-workspace"
 			aria-label="Code workspace"
-			className="flex h-dvh w-[26rem] min-w-72 max-w-[90vw] md:max-w-[60vw] shrink-0 resize-x flex-col gap-3 overflow-auto border-l border-border bg-background p-3 text-sm"
+			className="flex h-full w-full min-w-0 flex-1 flex-col gap-3 overflow-auto border-l border-border bg-background p-3 text-sm"
 		>
 			<header className="flex items-center justify-between">
 				<strong>Code workspace</strong>

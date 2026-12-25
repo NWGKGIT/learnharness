@@ -38,10 +38,10 @@ function desiredWidth(element: HTMLElement, state: RightPanelState | undefined) 
 
 /** Full-height companion, sibling of the entire main column. Native and plugin
  * mounts share geometry; hidden/inactive entries retain actual mounted DOM. */
-export function RightPanelRegion({ regionRef: region, native, nativeThread, nativeRestored, nativeTarget, onNativeClose, onNativeFloat }: {
+export function RightPanelRegion({ regionRef: region, native, nativeThread, nativeRestored, nativeTarget, onNativeClose, onNativeFloat, suppressed = false }: {
 	regionRef: RefObject<HTMLElement | null>; native?: ReactNode;
 	nativeThread?: { threadId: string; segmentId: string }; nativeRestored?: boolean; nativeTarget?: PluginSurfaceTarget;
-	onNativeClose?: () => void; onNativeFloat?: () => void;
+	onNativeClose?: () => void; onNativeFloat?: () => void; suppressed?: boolean;
 }) {
 	const interaction = useInteractionLayers();
 	const { requestedOpen: sidebarRequested } = useSidebar();
@@ -142,7 +142,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		{/* Keep the overlay probe in the frame rather than the hidden aside:
 		    its CSS length must remain measurable during auto-suppression. */}
 		<div ref={overlayProbe} data-right-panel-wco-probe="" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 h-0" style={{ width: "var(--lh-wco-right, 0px)" }} />
-		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open} inert={!open} aria-hidden={!open || undefined}
+		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open || suppressed} inert={!open || suppressed} aria-hidden={!open || suppressed || undefined}
 		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background"
 		style={{ "--lh-panel-width": geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
 		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
