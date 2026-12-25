@@ -485,7 +485,13 @@ Passing tests alone does not establish conceptual mastery.`;
 			.filter(Boolean)
 			.join("\n");
 		if (!combined.trim()) return [];
-		return parseCompilerDiagnostics(activeRun.language, combined);
+		const seenDiag = new Set<string>();
+		return parseCompilerDiagnostics(activeRun.language, combined).filter((item) => {
+			const sig = `${item.line}:${item.col}:${item.message}`;
+			if (seenDiag.has(sig)) return false;
+			seenDiag.add(sig);
+			return true;
+		});
 	}, [activeRun, isResultStale]);
 
 	const handleFormat = useCallback(async () => {
