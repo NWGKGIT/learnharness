@@ -921,7 +921,7 @@ function SessionsSidebar() {
 						<NotebookPenIcon className="size-3" aria-hidden="true" />
 						Notes
 					</Link>
-					<div className="my-1 border-t border-border/50" aria-hidden="true" />
+					<div className="col-span-2 my-1 border-t border-border/50" aria-hidden="true" />
 					<button
 						type="button"
 						data-testid="new-session"

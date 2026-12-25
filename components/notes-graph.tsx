@@ -88,7 +88,7 @@ export function NotesGraph({
 	const [search, setSearch] = useState("");
 	const [conceptFilter, setConceptFilter] = useState("__all__");
 	const [hoveredId, setHoveredId] = useState<string | null>(null);
-	const [focusedId, setFocusedId] = useState<string | null>(selectedNoteId ? `note:${selectedNoteId}` : null);
+	const [focusedId, setFocusedId] = useState<string | null>(null);
 
 	const pageById = useMemo(() => {
 		const map = new Map<string, NotePage>();
@@ -178,8 +178,8 @@ export function NotesGraph({
 						.distance(92)
 						.strength(0.65),
 				)
-				.force("charge", forceManyBody<SimNode>().strength((d) => (d.kind === "note" ? -300 : -150)))
-				.force("collide", forceCollide<SimNode>((d) => (d.kind === "note" ? d.radius + 36 : d.radius + 22)))
+				.force("charge", forceManyBody<SimNode>().strength((d) => (d.kind === "note" ? -520 : -260)))
+				.force("collide", forceCollide<SimNode>((d) => (d.kind === "note" ? d.radius + 64 : d.radius + 36)))
 				.force("x", forceX<SimNode>(0).strength(0.06))
 				.force("y", forceY<SimNode>(0).strength(0.06))
 				.stop();
@@ -592,7 +592,7 @@ export function NotesGraph({
 							const inFocus = !activeNeighborhood || activeNeighborhood.has(node.id);
 							const isSelected = focusedId === node.id || (node.pageId && node.pageId === selectedNoteId);
 							const isHovered = hoveredId === node.id;
-							const opacity = !inFilter ? 0.12 : !inFocus ? 0.16 : 1;
+							const opacity = !inFilter ? 0.14 : !inFocus ? 0.3 : 1;
 							const shortLabel = node.label.length > 26 ? `${node.label.slice(0, 25)}…` : node.label;
 
 							return (

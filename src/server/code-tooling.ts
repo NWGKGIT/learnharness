@@ -155,7 +155,7 @@ export async function formatGoSource(source: string, options: GoToolOptions = {}
 				resolve(result);
 			};
 
-			const child = spawn(bin, [mainGoPath], {
+			const child = spawn(/* turbopackIgnore: true */ bin, [mainGoPath], {
 				cwd: dir,
 				shell: false,
 				stdio: ["ignore", "pipe", "pipe"],
@@ -304,7 +304,7 @@ export async function completeGoSource(
 	return withIsolatedGoWorkspace(source, async (dir, mainGoPath) => {
 		return new Promise<GoCompleteResult>((resolve) => {
 			let settled = false;
-			const child = spawn(bin, ["serve"], {
+			const child = spawn(/* turbopackIgnore: true */ bin, ["serve"], {
 				cwd: dir,
 				shell: false,
 				stdio: ["pipe", "pipe", "ignore"],

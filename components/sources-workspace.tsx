@@ -1819,10 +1819,8 @@ export function SourcesWorkspace() {
 																				)}
 																			>
 																				<header className="mb-3 flex items-center justify-between gap-2 border-b border-border/50 pb-2 font-ui text-[11px] text-muted-foreground">
-																					<span>
-																						{shortLocation(selectedSource.name, passage.location, index + 1)}
-																					</span>
-																					<span className="truncate opacity-80">{passage.location}</span>
+																					<span className="truncate">{passage.location}</span>
+																					<span className="shrink-0 tabular-nums opacity-75">Passage {index + 1}</span>
 																				</header>
 																				{readerFormat === "formatted" ? (
 																					<div className="lh-prose text-foreground">

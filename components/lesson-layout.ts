@@ -85,7 +85,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 			showSidePane: input.sideDocked,
 			showChatPane: true,
 			chatWidth,
-			compactHeader: chatWidth < 540,
+			compactHeader: chatWidth < 720,
 		};
 	}
 
@@ -168,7 +168,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 		showSidePane,
 		showChatPane: true,
 		chatWidth,
-		compactHeader: chatWidth < 540,
+		compactHeader: chatWidth < 720,
 	};
 }
 
