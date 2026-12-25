@@ -40,6 +40,13 @@ import { isDictationLanguage, isDictationEngineId, isGroqDictationModel, type Di
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
 import { COLOR_OVERRIDE_KEYS, isThemeId, type AppearanceColorOverrides } from "./themes.ts";
 import type { KeyAction } from "./keyboard.ts";
+import type { ExerciseLanguage } from "./exercises.ts";
+
+export const EXERCISE_LANGUAGES = ["java", "go", "python", "javascript", "typescript"] as const satisfies readonly ExerciseLanguage[];
+
+export function isExerciseLanguage(value: unknown): value is ExerciseLanguage {
+	return typeof value === "string" && (EXERCISE_LANGUAGES as readonly string[]).includes(value);
+}
 
 /** The schema version this code understands. Bump ONLY for breaking shape
  *  changes (a field renamed/meaning changed); pure additions never bump. */
@@ -572,6 +579,8 @@ export interface UserSettings {
 	appearance?: AppearanceSettings;
 	graph?: GraphSettings;
 	compaction?: CompactionSettings;
+	/** Preferred programming language for coding exercises (absent = Auto). */
+	preferredExerciseLanguage?: ExerciseLanguage;
 	[key: string]: unknown;
 }
 
@@ -996,13 +1005,18 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 	if (r.compaction !== undefined && r.compaction !== null && typeof r.compaction === "object") {
 		out.compaction = sanitizeCompaction(r.compaction as Record<string, unknown>);
 	}
+	if (isExerciseLanguage(r.preferredExerciseLanguage)) {
+		out.preferredExerciseLanguage = r.preferredExerciseLanguage;
+	}
 	// Unknown top-level keys ride along untouched (forward-compat). One
 	// known-DEAD key is stripped instead of riding: `chat` (the old
 	// default-settings section) died with per-session models (owner,
 	// 2026-09-28) — a fossil copy on disk must never resurrect through
 	// reads (and any later write flushes it from the file for good).
+	// Known top-level scalar fields whose invalid values must drop rather than
+	// pass through as unknown keys are also skipped here.
 	for (const [key, value] of Object.entries(r)) {
-		if (key === "chat") continue;
+		if (key === "chat" || key === "preferredExerciseLanguage") continue;
 		if (!(key in out)) out[key] = value;
 	}
 	return out;
