@@ -81,3 +81,4 @@ export { sourceLibrarySnapshot, sourceLibraryAction } from "./source-library.ts"
 
 export { currentCodingExercise, resumeExercise } from "./coding-exercises.ts";
 export { runtimes } from "./runtimes.ts";
+export { handleCodeToolingRequest } from "./code-tooling.ts";
