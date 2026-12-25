@@ -1396,6 +1396,43 @@ export function Chat({
 		if (open) setActiveCompanionTab("code");
 		else setCodeMaximized(false);
 	}, []);
+	useEffect(() => {
+		const onToggleCode = () => {
+			if (!isLearningLesson) return;
+			setCodeOpen((prev) => {
+				const next = !prev;
+				if (next) setActiveCompanionTab("code");
+				else setCodeMaximized(false);
+				return next;
+			});
+		};
+		const onToggleOutline = () => {
+			if (isLearningLesson && lessonSession) setLessonDrawerOpen((prev) => !prev);
+		};
+		const onToggleMaximize = () => {
+			if (!isLearningLesson) return;
+			setCodeOpen(true);
+			setActiveCompanionTab("code");
+			setCodeMaximized((prev) => !prev);
+		};
+		const onTogglePlan = () => {
+			setPlanOpen((prev) => !prev);
+		};
+		const codeEv = kbdEventForChat("toggle-code-workspace");
+		const outlineEv = kbdEventForChat("toggle-lesson-outline");
+		const maxEv = kbdEventForChat("toggle-code-maximize");
+		const planEv = kbdEventForChat("toggle-plan-popup");
+		window.addEventListener(codeEv, onToggleCode);
+		window.addEventListener(outlineEv, onToggleOutline);
+		window.addEventListener(maxEv, onToggleMaximize);
+		window.addEventListener(planEv, onTogglePlan);
+		return () => {
+			window.removeEventListener(codeEv, onToggleCode);
+			window.removeEventListener(outlineEv, onToggleOutline);
+			window.removeEventListener(maxEv, onToggleMaximize);
+			window.removeEventListener(planEv, onTogglePlan);
+		};
+	}, [isLearningLesson, lessonSession]);
 	const lessonLayout = useMemo(
 		() =>
 			computeLessonWorkspaceLayout({
@@ -2126,7 +2163,7 @@ export function Chat({
 					</>
 					)}
 					{isLearningLesson && lessonSession && !renaming && (
-						<Hint label={lessonDrawerOpen ? "Close lesson map" : "Lesson map and objectives"} side="bottom">
+						<Hint label={lessonDrawerOpen ? "Close lesson map" : "Lesson map and objectives"} action="toggle-lesson-outline" side="bottom">
 							<Button
 								type="button"
 								size="sm"
@@ -2155,7 +2192,7 @@ export function Chat({
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
 					{planTree && (
-						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} action="toggle-plan-popup" side="bottom">
 							<button
 								type="button"
 								data-testid="plan-chip"
@@ -2177,7 +2214,7 @@ export function Chat({
 						</Hint>
 					)}
 					{isLearningLesson && !renaming && (
-						<Hint label={codeOpen ? "Close code workspace" : "Open code workspace"} side="bottom">
+						<Hint label={codeOpen ? "Close code workspace" : "Open code workspace"} action="toggle-code-workspace" side="bottom">
 							<Button
 								type="button"
 								size="sm"

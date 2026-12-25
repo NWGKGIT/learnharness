@@ -515,6 +515,26 @@ Passing tests alone does not establish conceptual mastery.`;
 	const languageLocked = !!task && loadedExerciseId === task.id;
 	const meta = LANGUAGE_META[language];
 
+	useEffect(() => {
+		if (!open) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+			const key = event.key.toLowerCase();
+			if (key === "b" && task) {
+				event.preventDefault();
+				setBriefOpen((v) => !v);
+			} else if (key === "r" && run) {
+				event.preventDefault();
+				setResultsOpen((v) => !v);
+			} else if (key === "s" && exercise && !running) {
+				event.preventDefault();
+				setScratch((v) => !v);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [open, task, run, exercise, running]);
+
 	if (!open) return null;
 
 	const headline = activeRun ? humanRunHeadline(activeRun) : null;
@@ -576,7 +596,7 @@ Passing tests alone does not establish conceptual mastery.`;
 				</div>
 				<div className="flex shrink-0 items-center gap-1">
 					{onToggleMaximize && layoutMode !== "sheet" && (
-						<Hint label={maximized ? "Restore split view" : "Maximize code workspace"} side="bottom">
+						<Hint label={maximized ? "Restore split view" : "Maximize code workspace"} action="toggle-code-maximize" side="bottom">
 							<Button
 								type="button"
 								size="icon-xs"
@@ -982,7 +1002,7 @@ Passing tests alone does not establish conceptual mastery.`;
 						)}
 					</span>
 					<Hint
-						label="Ctrl+Space: complete · Ctrl/⌘+Enter: run · Ctrl/⌘+Shift+Enter: submit · Shift+Alt+F: format · Esc then Tab: leave editor"
+						label="Ctrl+Space: complete · Ctrl/⌘+Enter: run · Ctrl/⌘+Shift+Enter: submit · Shift+Alt+F: format · Alt+B/R/S: brief/results/scratch · ?: all shortcuts"
 						side="top"
 					>
 						<span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground/80">

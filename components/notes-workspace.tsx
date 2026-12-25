@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	AlertTriangleIcon,
@@ -16,6 +17,7 @@ import {
 	HistoryIcon,
 	ListTreeIcon,
 	NetworkIcon,
+	PencilIcon,
 	PinIcon,
 	PlusIcon,
 	RefreshCwIcon,
@@ -30,6 +32,7 @@ import {
 import {
 	blocksToMarkdown,
 	extractNoteOutline,
+	isTypingSurface,
 	normalizeNoteTags,
 	noteIdentity,
 	notesGraph,
@@ -227,6 +230,9 @@ export function NotesWorkspace({
 	initialView?: "notes" | "graph";
 	initialQuery?: string;
 }) {
+	const router = useRouter();
+	const searchInputRef = useRef<HTMLInputElement>(null);
+
 	const [data, setData] = useState<Snapshot | null>(null);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -354,27 +360,30 @@ export function NotesWorkspace({
 		return () => window.removeEventListener("beforeunload", handler);
 	}, [hasAnyDirtyDraft]);
 
-	async function act(action: Record<string, unknown>): Promise<Snapshot | null> {
-		setBusy(true);
-		setError("");
-		try {
-			const response = await fetch("/api/notes", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(action),
-			});
-			const next = await response.json();
-			if (!response.ok) throw new Error(next.error ?? "Could not update notes");
-			setData(next);
-			return next as Snapshot;
-		} catch (e) {
-			await refresh();
-			setError(e instanceof Error ? e.message : "Could not update notes");
-			return null;
-		} finally {
-			setBusy(false);
-		}
-	}
+	const act = useCallback(
+		async (action: Record<string, unknown>): Promise<Snapshot | null> => {
+			setBusy(true);
+			setError("");
+			try {
+				const response = await fetch("/api/notes", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(action),
+				});
+				const next = await response.json();
+				if (!response.ok) throw new Error(next.error ?? "Could not update notes");
+				setData(next);
+				return next as Snapshot;
+			} catch (e) {
+				await refresh();
+				setError(e instanceof Error ? e.message : "Could not update notes");
+				return null;
+			} finally {
+				setBusy(false);
+			}
+		},
+		[refresh],
+	);
 
 	const graph = useMemo(() => notesGraph(data?.pages ?? []), [data?.pages]);
 
@@ -478,6 +487,141 @@ export function NotesWorkspace({
 		});
 		writeStoredDraft(id, draft);
 	}, []);
+
+	const startEditingPage = useCallback(
+		(page: NotePage, libraryRevision: number) => {
+			updateDraft(page.id, {
+				title: page.title,
+				body: page.body,
+				concepts: [...page.concepts],
+				tags: [...(page.tags ?? [])],
+				blocks: page.blocks?.length ? page.blocks.map((b) => ({ ...b })) : undefined,
+				pageRevision: page.revision,
+				libraryRevision,
+				savedAt: Date.now(),
+			});
+		},
+		[updateDraft],
+	);
+
+	// Comprehensive Notes workspace keyboard shortcuts (disabled while typing, editing, or inside dialogs).
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.defaultPrevented) return;
+			if (isTypingSurface(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+
+			const anyModalOpen =
+				createOpen ||
+				organizeOpen ||
+				bulkDeleteOpen ||
+				Boolean(restoreTarget) ||
+				Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]'));
+			const isEditingActive = Boolean(!activityPage && activePage && drafts[activePage.id]);
+			if (anyModalOpen || isEditingActive) return;
+
+			const key = event.key;
+			const lower = key.toLowerCase();
+
+			if (!event.shiftKey && lower === "h") {
+				event.preventDefault();
+				router.push(activityPage ? "/notes" : "/notes/activity");
+				return;
+			}
+
+			if (activityPage) return;
+
+			if (!event.shiftKey && lower === "g") {
+				event.preventDefault();
+				changeView(view === "notes" ? "graph" : "notes");
+				return;
+			}
+
+			if (!event.shiftKey && lower === "n") {
+				if (!data) return;
+				event.preventDefault();
+				setCreateOpen(true);
+				return;
+			}
+
+			if (!event.shiftKey && lower === "o") {
+				if (!data) return;
+				event.preventDefault();
+				setOrganizeOpen(true);
+				return;
+			}
+
+			if (view !== "notes") return;
+
+			if (key === "/") {
+				event.preventDefault();
+				searchInputRef.current?.focus();
+				searchInputRef.current?.select();
+				return;
+			}
+
+			if ((!event.shiftKey && lower === "j") || key === "ArrowDown") {
+				if (visibleEntries.length === 0) return;
+				event.preventDefault();
+				const currentIndex = visibleEntries.findIndex((entry) => entry.page.id === activePage?.id);
+				const nextIndex = currentIndex < 0 ? 0 : Math.min(visibleEntries.length - 1, currentIndex + 1);
+				const target = visibleEntries[nextIndex];
+				if (target && target.page.id !== activePage?.id) {
+					openPage(target.page.id);
+				}
+				return;
+			}
+
+			if ((!event.shiftKey && lower === "k") || key === "ArrowUp") {
+				if (visibleEntries.length === 0) return;
+				event.preventDefault();
+				const currentIndex = visibleEntries.findIndex((entry) => entry.page.id === activePage?.id);
+				const prevIndex = currentIndex < 0 ? 0 : Math.max(0, currentIndex - 1);
+				const target = visibleEntries[prevIndex];
+				if (target && target.page.id !== activePage?.id) {
+					openPage(target.page.id);
+				}
+				return;
+			}
+
+			if (!event.shiftKey && lower === "e") {
+				if (!activePage || !data || busy) return;
+				event.preventDefault();
+				startEditingPage(activePage, data.revision);
+				return;
+			}
+
+			if (!event.shiftKey && lower === "p") {
+				if (!activePage || !data || busy) return;
+				event.preventDefault();
+				void act({
+					action: "meta",
+					id: activePage.id,
+					revision: data.revision,
+					pinned: !activePage.pinned,
+				});
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		act,
+		activePage,
+		activityPage,
+		bulkDeleteOpen,
+		busy,
+		changeView,
+		createOpen,
+		data,
+		drafts,
+		openPage,
+		organizeOpen,
+		restoreTarget,
+		router,
+		startEditingPage,
+		view,
+		visibleEntries,
+	]);
 
 	const clearAllFilters = () => {
 		changeQuery("");
@@ -613,7 +757,7 @@ export function NotesWorkspace({
 								<span className="hidden sm:inline">{maintenanceActive ? "Reconciling…" : "Reconcile"}</span>
 							</Button>
 							<Button asChild size="sm" variant="outline">
-								<Link href="/notes">
+								<Link href="/notes" title="Back to Notes (H)">
 									<ArrowLeftIcon className="size-3.5" />
 									Notes
 								</Link>
@@ -633,7 +777,7 @@ export function NotesWorkspace({
 						/>
 						<div className="ml-auto flex items-center gap-1.5">
 							<Button asChild size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground">
-								<Link href="/notes/activity" className="gap-1.5">
+								<Link href="/notes/activity" title="Activity & History (H)" className="gap-1.5">
 									<HistoryIcon className="size-3.5" />
 									<span className="hidden md:inline">Activity</span>
 									{(processingCount > 0 || maintenanceActive) && (
@@ -660,6 +804,7 @@ export function NotesWorkspace({
 								size="sm"
 								variant="outline"
 								disabled={!data}
+								title="New note (N)"
 								onClick={() => setCreateOpen(true)}
 							>
 								<FilePlus2Icon className="size-3.5" />
@@ -669,6 +814,7 @@ export function NotesWorkspace({
 								type="button"
 								size="sm"
 								disabled={!data}
+								title="Organize snippet (O)"
 								onClick={() => setOrganizeOpen(true)}
 							>
 								<SparklesIcon className="size-3.5" />
@@ -975,9 +1121,11 @@ export function NotesWorkspace({
 										className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground"
 									/>
 									<input
+										ref={searchInputRef}
 										type="search"
 										aria-label="Search notes"
-										placeholder="Search notes…"
+										placeholder="Search notes… (/)"
+										title="Search notes (/)"
 										value={query}
 										onChange={(event) => changeQuery(event.target.value)}
 										className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-7 font-ui text-xs text-foreground placeholder:text-muted-foreground/70"
@@ -1688,23 +1836,30 @@ function NoteDetail({
 		if (ok) onDraftChange(null);
 	}, [draft, busy, buildContentFromDraft, onSave, onDraftChange]);
 
-	// Mod+S shortcut to save while editing.
+	const handleCancelEdit = useCallback(() => {
+		if (dirty) setDiscardOpen(true);
+		else onDraftChange(null);
+	}, [dirty, onDraftChange]);
+
+	// Mod+S to save and Escape to cancel while editing.
 	useEffect(() => {
 		if (!draft) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
 				event.preventDefault();
 				void submitDraft();
+				return;
+			}
+			if (event.key === "Escape") {
+				if (discardOpen || deleteOpen || convertPlainOpen) return;
+				if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+				event.preventDefault();
+				handleCancelEdit();
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [draft, submitDraft]);
-
-	const handleCancelEdit = () => {
-		if (dirty) setDiscardOpen(true);
-		else onDraftChange(null);
-	};
+	}, [draft, submitDraft, handleCancelEdit, discardOpen, deleteOpen, convertPlainOpen]);
 
 	const wrapMarkdownSelection = (prefix: string, suffix = "", placeholder = "text") => {
 		if (!draft) return;
@@ -1859,12 +2014,21 @@ function NoteDetail({
 										disabled={busy}
 										aria-label={page.pinned ? "Unpin note" : "Pin note"}
 										aria-pressed={Boolean(page.pinned)}
+										title={page.pinned ? "Unpin note (P)" : "Pin note (P)"}
 										onClick={() => void onTogglePin()}
 										className={page.pinned ? "text-foreground" : "text-muted-foreground hover:text-foreground"}
 									>
 										<PinIcon className="size-3.5" />
 									</Button>
-									<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={startEditing}>
+									<Button
+										type="button"
+										size="sm"
+										variant="ghost"
+										disabled={busy}
+										title="Edit note (E)"
+										onClick={startEditing}
+									>
+										<PencilIcon className="size-3.5" aria-hidden="true" />
 										Edit
 									</Button>
 									{!page.blocks?.length && (
@@ -1874,7 +2038,11 @@ function NoteDetail({
 										</Button>
 									)}
 									<Button asChild size="sm" variant="ghost" className="text-muted-foreground hover:text-foreground">
-										<Link href={`/notes/activity?tab=history&note=${encodeURIComponent(page.id)}`}>
+										<Link
+											href={`/notes/activity?tab=history&note=${encodeURIComponent(page.id)}`}
+											title="Note history (H)"
+										>
+											<HistoryIcon className="size-3.5" aria-hidden="true" />
 											History
 										</Link>
 									</Button>
@@ -1884,6 +2052,7 @@ function NoteDetail({
 										variant="ghost"
 										disabled={busy}
 										aria-label="Delete note"
+										title="Delete note"
 										onClick={() => setDeleteOpen(true)}
 										className="text-muted-foreground hover:text-error"
 									>

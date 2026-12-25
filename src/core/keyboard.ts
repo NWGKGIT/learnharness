@@ -28,8 +28,17 @@ export type KeyAction =
 	| "close-right-panel-tab"
 	| "sessions-search"
 	| "jump-graph"
+	| "go-sources"
+	| "go-notes"
+	| "go-learn"
+	| "go-grill"
+	| "go-practice"
 	| "new-session"
 	| "rename-session"
+	| "toggle-code-workspace"
+	| "toggle-lesson-outline"
+	| "toggle-code-maximize"
+	| "toggle-plan-popup"
 	| "cheat-sheet"
 	| "find"
 	| "question-next-row"
@@ -41,11 +50,33 @@ export type KeyAction =
 	| "toggle-user-thinking"
 	| "toggle-why"
 	| "toggle-agent-thinking"
-	| "toggle-question-thread";
+	| "toggle-question-thread"
+	| "code-complete"
+	| "code-run"
+	| "code-submit"
+	| "code-format"
+	| "code-brief"
+	| "code-results"
+	| "code-scratch"
+	| "notes-search"
+	| "notes-navigate"
+	| "notes-edit"
+	| "notes-new"
+	| "notes-organize"
+	| "notes-graph-toggle"
+	| "notes-pin"
+	| "notes-history"
+	| "notes-save"
+	| "graph-layouts"
+	| "graph-fit"
+	| "sources-tabs"
+	| "sources-new-goal"
+	| "sources-reader-format"
+	| "sources-citations";
 
 /** Where Settings and the cheat sheet group an action. The dispatcher and
  *  mounted surfaces enforce each action's runtime scope. */
-export type KeyScope = "global" | "chat" | "graph" | "right-panel";
+export type KeyScope = "global" | "chat" | "code" | "notes" | "sources" | "graph" | "right-panel";
 
 export interface KeyActionDef {
 	id: KeyAction;
@@ -75,8 +106,17 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	// walk the filtered list, Enter opens (first match when nothing
 	// walked) — see sidebar.tsx's search input.)
 	{ id: "jump-graph", label: "Graph view", scope: "global", binding: "mod+g" },
+	{ id: "go-sources", label: "Go to Sources", scope: "global", binding: "alt+1" },
+	{ id: "go-notes", label: "Go to Notes", scope: "global", binding: "alt+2" },
+	{ id: "go-learn", label: "New lesson (Learn)", scope: "global", binding: "alt+3" },
+	{ id: "go-grill", label: "New grill session", scope: "global", binding: "alt+4" },
+	{ id: "go-practice", label: "New practice session", scope: "global", binding: "alt+5" },
 	{ id: "new-session", label: "New session", scope: "global", binding: "mod+n" },
 	{ id: "rename-session", label: "Rename session", scope: "chat", binding: "f2" },
+	{ id: "toggle-code-workspace", label: "Toggle code workspace", scope: "chat", binding: "mod+e" },
+	{ id: "toggle-lesson-outline", label: "Toggle lesson outline", scope: "chat", binding: "mod+shift+o" },
+	{ id: "toggle-code-maximize", label: "Maximize / restore code workspace", scope: "code", binding: "mod+shift+m" },
+	{ id: "toggle-plan-popup", label: "Toggle full plan diagram", scope: "chat", binding: "mod+shift+p" },
 	{ id: "toggle-user-thinking", label: "Toggle all your thinking", scope: "chat", binding: "mod+t" },
 	{ id: "toggle-why", label: "Toggle all Why", scope: "chat", binding: "mod+y" },
 	{ id: "toggle-agent-thinking", label: "Toggle all agent thinking", scope: "chat", binding: "" },
@@ -97,6 +137,32 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	{ id: "question-pick-row", label: "Question · pick row", scope: "chat", binding: "space", displayOnly: true },
 	{ id: "question-pick-number", label: "Question · select row by number", scope: "chat", binding: "1–9", displayOnly: true },
 	{ id: "question-submit", label: "Question · submit", scope: "chat", binding: "enter", displayOnly: true },
+	// Code workspace contextual shortcuts
+	{ id: "code-complete", label: "Trigger autocomplete", scope: "code", binding: "ctrl+space", displayOnly: true },
+	{ id: "code-run", label: "Run examples / code", scope: "code", binding: "mod+enter", displayOnly: true },
+	{ id: "code-submit", label: "Submit answer", scope: "code", binding: "mod+shift+enter", displayOnly: true },
+	{ id: "code-format", label: "Format code", scope: "code", binding: "alt+shift+f", displayOnly: true },
+	{ id: "code-brief", label: "Toggle task brief", scope: "code", binding: "alt+b", displayOnly: true },
+	{ id: "code-results", label: "Toggle execution results", scope: "code", binding: "alt+r", displayOnly: true },
+	{ id: "code-scratch", label: "Switch Task / Scratch", scope: "code", binding: "alt+s", displayOnly: true },
+	// Notes contextual shortcuts
+	{ id: "notes-search", label: "Focus notes search", scope: "notes", binding: "/", displayOnly: true },
+	{ id: "notes-navigate", label: "Next / previous note", scope: "notes", binding: "j / k", displayOnly: true },
+	{ id: "notes-edit", label: "Edit selected note", scope: "notes", binding: "e", displayOnly: true },
+	{ id: "notes-new", label: "New local note", scope: "notes", binding: "n", displayOnly: true },
+	{ id: "notes-organize", label: "Organize snippet", scope: "notes", binding: "o", displayOnly: true },
+	{ id: "notes-graph-toggle", label: "Switch Notes / Graph", scope: "notes", binding: "g", displayOnly: true },
+	{ id: "notes-pin", label: "Pin / unpin note", scope: "notes", binding: "p", displayOnly: true },
+	{ id: "notes-history", label: "Open Activity & History", scope: "notes", binding: "h", displayOnly: true },
+	{ id: "notes-save", label: "Save note draft", scope: "notes", binding: "mod+s" },
+	// Graph contextual shortcuts (Knowledge Graph & Notes Graph)
+	{ id: "graph-layouts", label: "Switch layout preset", scope: "graph", binding: "1–5", displayOnly: true },
+	{ id: "graph-fit", label: "Fit graph to view", scope: "graph", binding: "0", displayOnly: true },
+	// Sources contextual shortcuts
+	{ id: "sources-tabs", label: "Switch Roadmap / Materials / Add", scope: "sources", binding: "1–3", displayOnly: true },
+	{ id: "sources-new-goal", label: "New learning goal", scope: "sources", binding: "n", displayOnly: true },
+	{ id: "sources-reader-format", label: "Toggle Formatted / Raw reader", scope: "sources", binding: "m", displayOnly: true },
+	{ id: "sources-citations", label: "Previous / next citation", scope: "sources", binding: "[ / ]", displayOnly: true },
 ];
 
 export type KeymapAction = KeyAction | `plugin:${string}:${string}`;

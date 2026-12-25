@@ -9,6 +9,7 @@ import {
 	useState,
 	type DragEvent,
 	type ReactNode,
+	type RefObject,
 } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -44,6 +45,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import {
+	isTypingSurface,
 	nextRecommendedLesson,
 	type LearningSource,
 	type LessonSession,
@@ -59,6 +61,8 @@ import { useAppearance } from "@/components/settings/appearance";
 import { TopBar } from "./top-bar";
 import { HostDialog } from "./host-dialog";
 import { HostMarkdown } from "./host-markdown";
+import { useOptionalInteractionLayers } from "./interaction-layers";
+import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { MenuShell } from "./menu-shell";
 import { LearningModePicker, learningModes } from "./learning-mode";
 import { PlanDiagram, PlanLayoutProbe, GRAPH_PAD, GLOW_REACH, usePlanLayout } from "./plan-block";
@@ -435,6 +439,11 @@ export function SourcesWorkspace() {
 	const urlFieldId = useId();
 	const urlNameId = useId();
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const workspaceRootRef = useRef<HTMLDivElement>(null);
+	const citationDrawerRef = useRef<HTMLDivElement>(null);
+	const goalSearchInputRef = useRef<HTMLInputElement>(null);
+	const passageSearchInputRef = useRef<HTMLInputElement>(null);
+	const interactions = useOptionalInteractionLayers();
 
 	const [goals, setGoals] = useState<SourceGoalSnapshot[]>([]);
 	const [loaded, setLoaded] = useState(false);
@@ -934,6 +943,147 @@ export function SourcesWorkspace() {
 
 	const activeCitation = citationDrawer ? passageIndex.get(citationDrawer.passageIds[citationDrawer.index] ?? "") ?? null : null;
 
+	const hasBlockingModal =
+		mobileGoalsOpen ||
+		newGoalOpen ||
+		Boolean(renameTarget) ||
+		Boolean(deleteGoalTarget) ||
+		Boolean(removeSourceTarget) ||
+		lockDialogOpen ||
+		Boolean(startLessonTarget) ||
+		setupOpen;
+
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.defaultPrevented || event.isComposing) return;
+			if (isTypingSurface(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+			if (hasBlockingModal) return;
+
+			if (citationDrawer) {
+				if (interactions && !interactions.isElementEligible(citationDrawerRef.current)) return;
+				if (event.key === "m" && !event.shiftKey) {
+					event.preventDefault();
+					setReaderFormat((prev) => (prev === "formatted" ? "raw" : "formatted"));
+					return;
+				}
+				if (event.key === "[") {
+					event.preventDefault();
+					setCitationDrawer((prev) => (prev ? { ...prev, index: Math.max(0, prev.index - 1) } : null));
+					return;
+				}
+				if (event.key === "]") {
+					event.preventDefault();
+					setCitationDrawer((prev) =>
+						prev ? { ...prev, index: Math.min(prev.passageIds.length - 1, prev.index + 1) } : null,
+					);
+				}
+				return;
+			}
+
+			if (interactions && !isInteractionScopeEligible(workspaceRootRef.current, interactions)) return;
+
+			if (event.key === "/") {
+				event.preventDefault();
+				if (activeTab === "materials" && passageSearchInputRef.current) {
+					passageSearchInputRef.current.focus();
+				} else {
+					goalSearchInputRef.current?.focus();
+				}
+				return;
+			}
+
+			if (event.key === "1") {
+				if (!goal) return;
+				event.preventDefault();
+				switchTab("roadmap");
+				return;
+			}
+
+			if (event.key === "2") {
+				if (!goal) return;
+				event.preventDefault();
+				switchTab("materials");
+				return;
+			}
+
+			if (event.key === "3") {
+				if (!goal || goal.lockedAt) return;
+				event.preventDefault();
+				switchTab("add");
+				return;
+			}
+
+			if (event.key === "n" && !event.shiftKey) {
+				if (busy) return;
+				event.preventDefault();
+				setNewGoalTitle("");
+				setNewGoalOpen(true);
+				return;
+			}
+
+			if ((event.key === "j" || event.key === "k") && !event.shiftKey) {
+				if (visibleSidebarGoals.length === 0) return;
+				event.preventDefault();
+				const currentIndex = visibleSidebarGoals.findIndex((item) => item.id === selected);
+				const nextIndex =
+					event.key === "j"
+						? currentIndex < 0
+							? 0
+							: Math.min(visibleSidebarGoals.length - 1, currentIndex + 1)
+						: currentIndex < 0
+							? 0
+							: Math.max(0, currentIndex - 1);
+				const nextGoal = visibleSidebarGoals[nextIndex];
+				if (nextGoal && nextGoal.id !== selected) {
+					selectGoal(nextGoal);
+				}
+				return;
+			}
+
+			if (event.key === "m" && !event.shiftKey) {
+				if (activeTab !== "materials") return;
+				event.preventDefault();
+				setReaderFormat((prev) => (prev === "formatted" ? "raw" : "formatted"));
+				return;
+			}
+
+			if (event.key === "[" || event.key === "]") {
+				if (activeTab !== "materials" || !goal || goal.sources.length <= 1) return;
+				event.preventDefault();
+				const currentIndex = goal.sources.findIndex((source) => source.id === selectedSource?.id);
+				const nextIndex =
+					event.key === "["
+						? currentIndex <= 0
+							? 0
+							: currentIndex - 1
+						: currentIndex < 0
+							? 0
+							: Math.min(goal.sources.length - 1, currentIndex + 1);
+				const nextSource = goal.sources[nextIndex];
+				if (nextSource) {
+					setPassageSearch("");
+					setSelectedSourceId(nextSource.id);
+					setHighlightedPassageId(null);
+				}
+			}
+		};
+
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		activeTab,
+		busy,
+		citationDrawer,
+		goal,
+		hasBlockingModal,
+		interactions,
+		selectGoal,
+		selected,
+		selectedSource?.id,
+		switchTab,
+		visibleSidebarGoals,
+	]);
+
 	const workspaceTabs = useMemo(() => {
 		if (!goal) return [];
 		const tabs: Array<{ value: WorkspaceTab; label: string; badge?: ReactNode }> = [
@@ -962,7 +1112,7 @@ export function SourcesWorkspace() {
 		return tabs;
 	}, [goal]);
 
-	const renderGoalList = () => (
+	const renderGoalList = (searchInputRef?: RefObject<HTMLInputElement | null>) => (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="space-y-2.5 border-b border-border/60 p-3">
 				<div className="relative">
@@ -971,6 +1121,7 @@ export function SourcesWorkspace() {
 						className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 					/>
 					<input
+						ref={searchInputRef}
 						type="search"
 						aria-label="Search goals"
 						placeholder="Search goals…"
@@ -1081,7 +1232,7 @@ export function SourcesWorkspace() {
 	);
 
 	return (
-		<div className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
+		<div ref={workspaceRootRef} className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
 			<TopBar>
 				<h1 className="font-title text-3xl tracking-tight text-foreground">Sources</h1>
 				<div className="ml-auto flex items-center gap-2">
@@ -1129,7 +1280,7 @@ export function SourcesWorkspace() {
 
 			<div className="flex min-h-0 flex-1 overflow-hidden">
 				<aside className="hidden w-[248px] shrink-0 flex-col border-r border-border bg-card/30 lg:flex">
-					{renderGoalList()}
+					{renderGoalList(mobileGoalsOpen ? undefined : goalSearchInputRef)}
 				</aside>
 
 				<main className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -1612,6 +1763,7 @@ export function SourcesWorkspace() {
 													className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 												/>
 												<input
+													ref={passageSearchInputRef}
 													type="search"
 													aria-label="Search passages in this goal"
 													placeholder="Search passages across all materials…"
@@ -2194,7 +2346,7 @@ export function SourcesWorkspace() {
 						<XIcon aria-hidden="true" className="size-4" />
 					</button>
 				</div>
-				{renderGoalList()}
+				{renderGoalList(mobileGoalsOpen ? goalSearchInputRef : undefined)}
 			</HostDialog>
 
 			{/* New Goal Modal */}
@@ -2374,7 +2526,10 @@ export function SourcesWorkspace() {
 				aria-label="Citation preview"
 				backdropProps={{ className: "fixed inset-0 bg-background/75" }}
 				frame={
-					<div className="fixed inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-border bg-background text-foreground shadow-2xl" />
+					<div
+						ref={citationDrawerRef}
+						className="fixed inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-border bg-background text-foreground shadow-2xl"
+					/>
 				}
 			>
 				{citationDrawer && (
