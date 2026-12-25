@@ -15,9 +15,11 @@ Choose **Grill** from the sidebar to assess a topic without the initial diagnost
 
 ## Coding exercises
 
-A lesson can include a single-file coding exercise in Java, Go, Python, JavaScript, or TypeScript. The editor keeps a local draft and accepts standard input. **Run** executes visible examples; **Submit** runs the complete set and shares the recorded result with the tutor. Hidden cases become visible after submission. Passing cases alone does not establish mastery.
+When the tutor assigns a runnable program, the code workspace opens with the task and starter code. It keeps separate local drafts for each task and for scratch code. Outside Grill, Run uses your standard input and Submit sends your program and output to the tutor for ungraded feedback.
 
-The tutor-generated reference solution is checked against the exercise cases before the exercise is offered. Execution requires Docker and configured image IDs; there is no host-execution fallback. Follow [Local exercise runtimes](../scripts/runners/README.md) before using the runner. Image setup may require downloads and building local images.
+During Grill, LearnHarness validates the tutor’s reference solution before offering the task. **Run** checks visible examples. **Submit** checks all cases and sends the recorded result to the tutor. Submission reveals hidden cases. Cancellation or an unavailable runtime preserves the attempt. Passing tests alone does not establish mastery.
+
+Start Docker and open **Settings → Programming Languages**. Choose **Configure** to use an existing image or **Install** to download or build one. The same controls appear when an assignment needs setup. After setup, the workspace resumes the saved task. LearnHarness supports single-file Java, Go, Python, JavaScript and TypeScript programs using the standard library. See [Local exercise runtimes](../scripts/runners/README.md) for manual setup.
 
 ## Sources and roadmaps
 

@@ -16,13 +16,13 @@ export async function startExercise(request: Request): Promise<Response> {
 	if (!store.get(parsed.data.lessonId)) return Response.json({ error: "Lesson not found" }, { status: 404 });
 	if ([...active.values()].some((entry) => entry.lessonId === parsed.data.lessonId)) return Response.json({ error: "Stop the current run first" }, { status: 409 });
 	const exercise = parsed.data.exerciseId ? store.exercise(parsed.data.exerciseId) : null;
-	if (parsed.data.exerciseId && (!exercise || exercise.lessonId !== parsed.data.lessonId || exercise.language !== parsed.data.language || store.currentExercise(parsed.data.lessonId)?.id !== exercise.id)) return Response.json({ error: "This task is no longer current, or its language does not match." }, { status: 409 });
+	if (parsed.data.exerciseId && (!exercise || exercise.pendingSetup || exercise.lessonId !== parsed.data.lessonId || exercise.language !== parsed.data.language || store.currentExercise(parsed.data.lessonId)?.id !== exercise.id)) return Response.json({ error: "This task is no longer current, or its language does not match." }, { status: 409 });
 	if (exercise && !parsed.data.purpose) return Response.json({ error: "Choose examples or submission" }, { status: 400 });
-	const run: ExerciseRun = { ...parsed.data, previouslyRevealed: exercise?.revealed, id: randomUUID(), status: "running", stage: "compile", stdout: "", stderr: "", exitCode: null, createdAt: new Date().toISOString() };
+	const run: ExerciseRun = { ...parsed.data, previouslyRevealed: exercise?.revealed, id: randomUUID(), status: "running", stage: "setup", stdout: "", stderr: "", exitCode: null, createdAt: new Date().toISOString() };
 	store.saveRun(run);
-	if (exercise && run.purpose === "submission") store.saveExercise({ ...exercise, revealed: true });
+
 	const controller = new AbortController(); active.set(run.id, { lessonId: run.lessonId, controller });
-	void (exercise ? executeExerciseCases(run, exercise, controller.signal, (next) => store.saveRun(next)) : executeExercise(run, controller.signal, (next) => store.saveRun(next))).catch((error) => {
+	void (exercise?.tests.length ? executeExerciseCases(run, exercise, controller.signal, (next) => store.saveRun(next)) : executeExercise(run, controller.signal, (next) => store.saveRun(next))).catch((error) => {
 		store.saveRun({ ...run, status: "failed", stderr: error instanceof Error ? error.message : "Run failed" });
 	}).finally(() => active.delete(run.id));
 	return Response.json({ run }, { status: 202 });

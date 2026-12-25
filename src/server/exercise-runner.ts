@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { PATHS } from "../../config.ts";
+import { runtimePin } from "./runtimes.ts";
 import type { ExerciseLanguage, ExerciseRun } from "../core/exercises.ts";
 
 const adapters: Record<ExerciseLanguage, { filename: string; compile?: string[]; run: string[] }> = {
@@ -22,9 +22,8 @@ export function containerArguments(name: string, directory: string, image: strin
 export async function executeExercise(run: ExerciseRun, signal: AbortSignal, update: (run: ExerciseRun) => void): Promise<ExerciseRun> {
 	let directory: string | undefined;
 	try {
-		const pins = JSON.parse(await readFile(path.join(PATHS.data, "runners.json"), "utf8")) as Record<string, string>;
-		const image = pins[run.language];
-		if (!image || !/^sha256:[a-f0-9]{64}$/.test(image)) throw new Error("Exercise runtimes are not configured. Run scripts/setup-runners.mjs after installing the images.");
+		run.stage = "setup";
+		const image = await runtimePin(run.language);
 		directory = await mkdtemp(path.join(tmpdir(), "learnharness-exercise-"));
 		const adapter = adapters[run.language];
 		await writeFile(path.join(/* turbopackIgnore: true */ directory, adapter.filename), run.source);
@@ -56,7 +55,7 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 				child.stderr.on("data", (data: Buffer) => capture("stderr", data));
 				child.stdin.on("error", () => {});
 				child.stdin.end(stage === "execute" ? run.stdin : "");
-				child.on("error", reject);
+				child.on("error", (error) => { killing = true; reject(error); });
 				child.on("close", (code) => {
 					clearTimeout(timer); signal.removeEventListener("abort", abort);
 					run.exitCode = code;
@@ -71,7 +70,8 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 		if (run.status === "running") run.status = "passed";
 	} catch (error) {
 		run.status = signal.aborted ? "cancelled" : "unavailable";
-		run.stderr = error instanceof Error ? error.message : "Execution unavailable";
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") run.stderr = "Docker is unavailable. Check Settings → Programming Languages.";
+		else run.stderr = error instanceof Error ? error.message : "Execution unavailable";
 	} finally { if (directory) await rm(directory, { recursive: true, force: true }); }
 	update({ ...run });
 	return run;

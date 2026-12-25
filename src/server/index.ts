@@ -79,4 +79,5 @@ export { notesSnapshot, notesAction } from "./notes.ts";
 
 export { sourceLibrarySnapshot, sourceLibraryAction } from "./source-library.ts";
 
-export { currentCodingExercise } from "./coding-exercises.ts";
+export { currentCodingExercise, resumeExercise } from "./coding-exercises.ts";
+export { runtimes } from "./runtimes.ts";

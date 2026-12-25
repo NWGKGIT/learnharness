@@ -1,6 +1,8 @@
 # Local exercise runtimes
 
-The runner uses Docker image IDs from `LH_DATA_DIR/runners.json` (or `data/runners.json` in development), not mutable tags at execution time. Installing images is a separate setup step; a missing runtime produces an unavailable result and never falls back to host execution.
+The runner uses Docker image IDs from `LH_DATA_DIR/runners.json` (or `data/runners.json` in development), not mutable tags at execution time. Use **Settings → Programming Languages** to configure individual languages in the active profile. Docker must be installed and running. The app never runs learner code on the host.
+
+For manual setup of all five languages, set LH_DATA_DIR to the app’s data directory before running the commands below. On Linux the default desktop path is $HOME/.config/LearnHarness/data.
 
 ```sh
 docker pull eclipse-temurin:21-jdk-jammy
