@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	AlertCircleIcon,
 	ArrowLeftIcon,
@@ -10,13 +10,12 @@ import {
 	ChevronRightIcon,
 	ClockIcon,
 	CopyIcon,
-	FileCode2Icon,
 	GitCompareIcon,
 	HistoryIcon,
-	KeyboardIcon,
 	LockIcon,
 	Maximize2Icon,
 	Minimize2Icon,
+	MoreHorizontalIcon,
 	PlayIcon,
 	RotateCcwIcon,
 	SearchIcon,
@@ -32,6 +31,7 @@ import { SetupDialog } from "./settings/programming-languages";
 import { CodeEditor, type CodeEditorCursor, type CodeEditorHandle } from "./code-editor";
 import { HostMarkdown } from "./host-markdown";
 import { HostDialog } from "./host-dialog";
+import { MenuShell } from "./menu-shell";
 import { ThinSelect } from "./settings/controls";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm-dialog";
@@ -69,7 +69,7 @@ interface EditorPrefs {
 	resultsHeight: number;
 }
 
-const DEFAULT_PREFS: EditorPrefs = { fontSize: 13, lineWrap: false, resultsHeight: 220 };
+const DEFAULT_PREFS: EditorPrefs = { fontSize: 13, lineWrap: false, resultsHeight: 210 };
 
 function readEditorPrefs(): EditorPrefs {
 	if (typeof window === "undefined") return DEFAULT_PREFS;
@@ -79,7 +79,7 @@ function readEditorPrefs(): EditorPrefs {
 		return {
 			fontSize: typeof raw.fontSize === "number" ? Math.max(11, Math.min(20, raw.fontSize)) : 13,
 			lineWrap: Boolean(raw.lineWrap),
-			resultsHeight: typeof raw.resultsHeight === "number" ? Math.max(120, Math.min(460, raw.resultsHeight)) : 220,
+			resultsHeight: typeof raw.resultsHeight === "number" ? Math.max(120, Math.min(460, raw.resultsHeight)) : 210,
 		};
 	} catch {
 		return DEFAULT_PREFS;
@@ -107,14 +107,14 @@ function runFingerprint(language: ExerciseLanguage, source: string, stdin: strin
 
 function humanRunHeadline(run: ExerciseRun): { label: string; tone: "success" | "error" | "warning" | "muted" } {
 	if (run.status === "running") {
-		const stage = run.stage === "compile" ? "Compiling…" : run.stage === "execute" ? "Running…" : "Starting container…";
+		const stage = run.stage === "compile" ? "Compiling…" : run.stage === "execute" ? "Running…" : "Starting…";
 		return { label: stage, tone: "muted" };
 	}
 	if (run.status === "unavailable") return { label: "Runtime unavailable", tone: "warning" };
-	if (run.status === "cancelled") return { label: "Run cancelled", tone: "muted" };
+	if (run.status === "cancelled") return { label: "Cancelled", tone: "muted" };
 	if (run.status === "timeout") {
 		return {
-			label: run.stage === "compile" ? "Compilation timed out" : "Execution timed out",
+			label: run.stage === "compile" ? "Compilation timed out" : "Timed out",
 			tone: "warning",
 		};
 	}
@@ -124,11 +124,13 @@ function humanRunHeadline(run: ExerciseRun): { label: string; tone: "success" | 
 	if (run.results && run.results.length > 0) {
 		const passed = run.results.filter((item) => item.passed).length;
 		const kind = run.purpose === "submission" ? "tests" : "examples";
-		if (run.status === "passed") return { label: `${passed}/${run.results.length} ${kind} passed`, tone: "success" };
-		return { label: `${passed}/${run.results.length} ${kind} passed`, tone: "error" };
+		return {
+			label: `${passed}/${run.results.length} ${kind} passed`,
+			tone: run.status === "passed" ? "success" : "error",
+		};
 	}
 	if (run.status === "passed") return { label: "Ran cleanly", tone: "success" };
-	return { label: run.exitCode !== null ? `Exited with code ${run.exitCode}` : "Execution failed", tone: "error" };
+	return { label: run.exitCode !== null ? `Exited with code ${run.exitCode}` : "Failed", tone: "error" };
 }
 
 export function ExerciseWorkspace({
@@ -159,6 +161,10 @@ export function ExerciseWorkspace({
 	companionTabs?: { active: "code" | "side"; onSelect: (tab: "code" | "side") => void };
 }) {
 	const editorRef = useRef<CodeEditorHandle>(null);
+	const optionsTriggerRef = useRef<HTMLButtonElement>(null);
+	const optionsMenuId = useId();
+	const [optionsOpen, setOptionsOpen] = useState(false);
+
 	const [exercise, setExercise] = useState<PublicCodingExercise | null>(null);
 	const [loadedExerciseId, setLoadedExerciseId] = useState<string | null>(null);
 	const pendingSubmission = useRef<{ id: string; source: string; language: ExerciseLanguage; taskId?: string } | null>(
@@ -184,7 +190,8 @@ export function ExerciseWorkspace({
 	const [runFingerprintAtStart, setRunFingerprintAtStart] = useState<string | null>(null);
 	const [error, setError] = useState("");
 	const [starting, setStarting] = useState(false);
-	const [briefOpen, setBriefOpen] = useState(true);
+	const [briefOpen, setBriefOpen] = useState(false);
+	const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null);
 	const [resultsOpen, setResultsOpen] = useState(true);
 	const [resultsTab, setResultsTab] = useState<"cases" | "output" | "history">("cases");
 	const [prefs, setPrefs] = useState<EditorPrefs>(DEFAULT_PREFS);
@@ -259,7 +266,6 @@ export function ExerciseWorkspace({
 
 	const task = scratch ? null : exercise;
 	const base = `lh-exercise-${lessonId}`;
-	// Keep exact task draft key for existing profile compatibility; scope scratch drafts per language (J11).
 	const key = task ? `${base}:task:${task.id}` : `${base}:scratch:${language}`;
 	const [loadedKey, setLoadedKey] = useState("");
 
@@ -287,6 +293,9 @@ export function ExerciseWorkspace({
 		setStdin(nextStdin);
 		if (nextLanguage !== language) setLanguage(nextLanguage);
 		setLoadedExerciseId(task?.id ?? null);
+		// Open brief by default only for untouched starter code; keep editor spacious once coding has started.
+		setBriefOpen(!!task && nextSource === task.starter);
+		setSelectedExampleId(null);
 		setRun(null);
 		setSelectedHistoryId(null);
 		setRunFingerprintAtStart(null);
@@ -474,14 +483,12 @@ Passing tests alone does not establish conceptual mastery.`;
 		activeRun.status !== "running" &&
 		((selectedHistoryId && selectedHistoryId !== run?.id) ||
 			(runFingerprintAtStart !== null && runFingerprintAtStart !== currentFingerprint) ||
-			(activeRun.source !== source || activeRun.language !== language));
+			activeRun.source !== source ||
+			activeRun.language !== language);
 
 	const diagnostics: ParsedDiagnostic[] = useMemo(() => {
 		if (!activeRun || isResultStale) return [];
-		const combined = [
-			activeRun.stderr,
-			...(activeRun.results ?? []).map((item) => item.stderr),
-		]
+		const combined = [activeRun.stderr, ...(activeRun.results ?? []).map((item) => item.stderr)]
 			.filter(Boolean)
 			.join("\n");
 		if (!combined.trim()) return [];
@@ -510,23 +517,18 @@ Passing tests alone does not establish conceptual mastery.`;
 		}
 	}, []);
 
-	const isModifiedFromStarter = !!task && source !== task.starter;
-	const hasTaskTests = !!task && task.tests.length > 0;
-	const languageLocked = !!task && loadedExerciseId === task.id;
-	const meta = LANGUAGE_META[language];
-
 	useEffect(() => {
 		if (!open) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-			const key = event.key.toLowerCase();
-			if (key === "b" && task) {
+			const k = event.key.toLowerCase();
+			if (k === "b" && task) {
 				event.preventDefault();
 				setBriefOpen((v) => !v);
-			} else if (key === "r" && run) {
+			} else if (k === "r" && run) {
 				event.preventDefault();
 				setResultsOpen((v) => !v);
-			} else if (key === "s" && exercise && !running) {
+			} else if (k === "s" && exercise && !running) {
 				event.preventDefault();
 				setScratch((v) => !v);
 			}
@@ -535,10 +537,16 @@ Passing tests alone does not establish conceptual mastery.`;
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [open, task, run, exercise, running]);
 
+	const isModifiedFromStarter = !!task && source !== task.starter;
+	const hasTaskTests = !!task && task.tests.length > 0;
+	const languageLocked = !!task && loadedExerciseId === task.id;
+	const meta = LANGUAGE_META[language];
+
 	if (!open) return null;
 
 	const headline = activeRun ? humanRunHeadline(activeRun) : null;
 	const firstFailedId = activeRun?.results?.find((item) => !item.passed)?.id ?? null;
+	const selectedExample = task?.tests.find((t) => t.id === selectedExampleId) ?? null;
 
 	return (
 		<aside
@@ -546,7 +554,7 @@ Passing tests alone does not establish conceptual mastery.`;
 			aria-label="Code workspace"
 			className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden border-l border-border bg-background text-sm"
 		>
-			{/* Top header aligned to the app's 60px (h-15) TopBar hairline */}
+			{/* Single unified 60px top bar: language/buffer left, concise actions + options menu right */}
 			<header className="flex h-15 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
 				<div className="flex min-w-0 items-center gap-2">
 					{layoutMode === "sheet" && (
@@ -562,7 +570,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							Chat
 						</Button>
 					)}
-					{companionTabs ? (
+					{companionTabs && (
 						<SegmentedTabs
 							label="Companion panel"
 							size="xs"
@@ -573,12 +581,24 @@ Passing tests alone does not establish conceptual mastery.`;
 								{ value: "side", label: "Side question" },
 							]}
 						/>
-					) : (
-						<div className="flex min-w-0 items-center gap-1.5">
-							<FileCode2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-							<span className="truncate font-ui text-xs font-medium text-foreground">{meta.filename}</span>
-						</div>
 					)}
+					<div className="flex items-center gap-1.5">
+						<ThinSelect
+							value={language}
+							options={LANGUAGE_OPTIONS}
+							ariaLabel="Programming language"
+							disabled={running || languageLocked}
+							onChange={(next) => setLanguage(next)}
+							className="h-7 px-2"
+						/>
+						{languageLocked && (
+							<Hint label={`Locked to ${meta.label} (${meta.filename})`} side="bottom">
+								<span className="inline-flex items-center text-muted-foreground/70" aria-label="Language locked by task">
+									<LockIcon className="size-3" aria-hidden="true" />
+								</span>
+							</Hint>
+						)}
+					</div>
 					{exercise && (
 						<SegmentedTabs
 							label="Workspace buffer"
@@ -593,10 +613,147 @@ Passing tests alone does not establish conceptual mastery.`;
 							]}
 						/>
 					)}
+					{formatNotice && (
+						<span role="status" className="font-ui text-[11px] text-success">
+							{formatNotice}
+						</span>
+					)}
 				</div>
-				<div className="flex shrink-0 items-center gap-1">
+
+				<div className="flex shrink-0 items-center gap-0.5">
+					<Hint label="Format code (Shift+Alt+F)" side="bottom">
+						<Button
+							type="button"
+							size="icon-xs"
+							variant="ghost"
+							aria-label="Format code"
+							disabled={running}
+							onClick={() => void handleFormat()}
+						>
+							<WandSparklesIcon className="size-3.5" aria-hidden="true" />
+						</Button>
+					</Hint>
+					<Hint label="Editor options" side="bottom">
+						<Button
+							ref={optionsTriggerRef}
+							type="button"
+							size="icon-xs"
+							variant="ghost"
+							aria-label="Editor options"
+							aria-haspopup="menu"
+							aria-expanded={optionsOpen}
+							aria-controls={optionsOpen ? optionsMenuId : undefined}
+							onClick={() => setOptionsOpen((v) => !v)}
+						>
+							<MoreHorizontalIcon className="size-3.5" aria-hidden="true" />
+						</Button>
+					</Hint>
+					{optionsOpen && (
+						<MenuShell
+							anchorRef={optionsTriggerRef}
+							menuId={optionsMenuId}
+							menuLabel="Editor options"
+							preferredSide="down"
+							align="right"
+							fitViewport
+							menuClass="flex w-52 flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 font-ui text-xs shadow-xl"
+							onClose={() => {
+								setOptionsOpen(false);
+								return "closed";
+							}}
+						>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									setOptionsOpen(false);
+									editorRef.current?.openSearch();
+								}}
+								className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-card-foreground"
+							>
+								<span className="flex items-center gap-2">
+									<SearchIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+									Find &amp; replace
+								</span>
+								<span className="text-[11px] text-muted-foreground">Ctrl+F</span>
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									updatePrefs({ lineWrap: !prefs.lineWrap });
+									setOptionsOpen(false);
+								}}
+								className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-card-foreground"
+							>
+								<span className="flex items-center gap-2">
+									<WrapTextIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+									Line wrap
+								</span>
+								<span className="text-[11px] text-muted-foreground">{prefs.lineWrap ? "On" : "Off"}</span>
+							</button>
+							<div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-muted-foreground">
+								<span>Font size</span>
+								<div className="flex items-center gap-1 rounded border border-border/70 bg-background px-1">
+									<button
+										type="button"
+										aria-label="Decrease editor font size"
+										disabled={prefs.fontSize <= 11}
+										onClick={() => updatePrefs({ fontSize: Math.max(11, prefs.fontSize - 1) })}
+										className="px-1 text-foreground hover:text-foreground disabled:opacity-30"
+									>
+										−
+									</button>
+									<span className="min-w-6 text-center tabular-nums text-foreground">{prefs.fontSize}</span>
+									<button
+										type="button"
+										aria-label="Increase editor font size"
+										disabled={prefs.fontSize >= 20}
+										onClick={() => updatePrefs({ fontSize: Math.min(20, prefs.fontSize + 1) })}
+										className="px-1 text-foreground hover:text-foreground disabled:opacity-30"
+									>
+										+
+									</button>
+								</div>
+							</div>
+							{task && isModifiedFromStarter && (
+								<>
+									<div className="my-1 border-t border-border/60" aria-hidden="true" />
+									<button
+										type="button"
+										role="menuitem"
+										onClick={() => {
+											setOptionsOpen(false);
+											setStarterDiffOpen(true);
+										}}
+										className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-card-foreground"
+									>
+										<GitCompareIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+										Compare with starter
+									</button>
+									<button
+										type="button"
+										role="menuitem"
+										disabled={running}
+										onClick={() => {
+											setOptionsOpen(false);
+											setResetConfirmOpen(true);
+										}}
+										className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-error disabled:opacity-40"
+									>
+										<RotateCcwIcon className="size-3.5" aria-hidden="true" />
+										Reset to starter…
+									</button>
+								</>
+							)}
+						</MenuShell>
+					)}
 					{onToggleMaximize && layoutMode !== "sheet" && (
-						<Hint label={maximized ? "Restore split view" : "Maximize code workspace"} action="toggle-code-maximize" side="bottom">
+						<Hint
+							label={maximized ? "Restore split view" : "Maximize code workspace"}
+							action="toggle-code-maximize"
+							side="bottom"
+						>
 							<Button
 								type="button"
 								size="icon-xs"
@@ -612,7 +769,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							</Button>
 						</Hint>
 					)}
-					<Hint label="Close code workspace" side="bottom">
+					<Hint label="Close code workspace" action="toggle-code-workspace" side="bottom">
 						<Button
 							type="button"
 							size="icon-xs"
@@ -663,13 +820,14 @@ Passing tests alone does not establish conceptual mastery.`;
 				</div>
 			)}
 
-			{/* Independently collapsible task brief (J08, K01, K02) */}
+			{/* Slim collapsible task brief — starts tucked when already editing so code gets maximum vertical room */}
 			{task && (
-				<section aria-label="Coding task brief" className="shrink-0 border-b border-border/70 bg-card/30">
+				<section aria-label="Coding task brief" className="shrink-0 border-b border-border/60 bg-card/20">
 					<button
 						type="button"
 						aria-expanded={briefOpen}
 						onClick={() => setBriefOpen((open) => !open)}
+						title="Toggle task brief (Alt+B)"
 						className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-accent/40"
 					>
 						{briefOpen ? (
@@ -677,85 +835,89 @@ Passing tests alone does not establish conceptual mastery.`;
 						) : (
 							<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 						)}
-						<span className="min-w-0 flex-1 truncate font-prose text-sm font-semibold text-foreground">
+						<span className="min-w-0 flex-1 truncate font-prose text-sm font-medium text-foreground">
 							{task.title}
 						</span>
 						<span className="shrink-0 font-ui text-[11px] text-muted-foreground">
-							{hasTaskTests
-								? task.revealed
-									? `${task.tests.length} cases`
-									: `${task.tests.length} examples · hidden tests`
-								: "Practice"}
+							{hasTaskTests ? `${task.tests.length} examples` : "Practice"}
 						</span>
 					</button>
 					{briefOpen && (
-						<div className="max-h-52 space-y-3 overflow-y-auto border-t border-border/50 px-3 py-2.5">
-							<div className="lh-prose text-sm text-foreground">
+						<div className="max-h-48 space-y-2.5 overflow-y-auto border-t border-border/40 px-3 py-2.5">
+							<div className="lh-prose text-sm text-foreground/90">
 								<HostMarkdown text={task.instructions} />
 							</div>
 							{hasTaskTests && (
-								<div className="space-y-1.5">
-									{task.tests.map((test) => (
-										<Disclosure
-											key={test.id}
-											variant="subtle"
-											title={
-												<span className="font-ui text-xs">
-													{test.hidden ? "Revealed" : "Example"} · {test.label}
-												</span>
-											}
-											trailing={
-												<>
-													<Hint label="Copy input" side="top">
-														<Button
-															type="button"
-															size="icon-xs"
-															variant="ghost"
-															aria-label={`Copy input for ${test.label}`}
-															onClick={() => void copyInput(test.id, test.stdin)}
-														>
-															{copiedCaseId === test.id ? (
-																<CheckIcon className="size-3 text-success" aria-hidden="true" />
-															) : (
-																<CopyIcon className="size-3" aria-hidden="true" />
-															)}
-														</Button>
-													</Hint>
-													<Button
-														type="button"
-														size="xs"
-														variant="ghost"
-														className="h-6 px-1.5 font-ui text-[11px]"
-														onClick={() => {
-															setStdin(test.stdin);
-															setCustomInputMode(true);
-														}}
-													>
-														Try input
-													</Button>
-												</>
-											}
-										>
+								<div className="space-y-2">
+									<div className="flex flex-wrap items-center gap-1.5">
+										{task.tests.map((test, idx) => {
+											const active = selectedExample?.id === test.id;
+											return (
+												<button
+													key={test.id}
+													type="button"
+													aria-pressed={active}
+													onClick={() => setSelectedExampleId(active ? null : test.id)}
+													className={cn(
+														"rounded-md border px-2 py-0.5 font-ui text-[11px] transition-colors",
+														active
+															? "border-foreground/35 bg-accent text-foreground"
+															: "border-border/70 bg-background text-muted-foreground hover:text-foreground",
+													)}
+												>
+													{test.hidden ? "Revealed" : `Ex ${idx + 1}`}: {test.label}
+												</button>
+											);
+										})}
+									</div>
+									{selectedExample && (
+										<div className="space-y-2 rounded-lg border border-border/60 bg-background/70 p-2.5">
+											<div className="flex items-center justify-end gap-1.5">
+												<Button
+													type="button"
+													size="xs"
+													variant="ghost"
+													onClick={() => void copyInput(selectedExample.id, selectedExample.stdin)}
+												>
+													{copiedCaseId === selectedExample.id ? (
+														<CheckIcon className="size-3 text-success" aria-hidden="true" />
+													) : (
+														<CopyIcon className="size-3" aria-hidden="true" />
+													)}
+													{copiedCaseId === selectedExample.id ? "Copied" : "Copy input"}
+												</Button>
+												<Button
+													type="button"
+													size="xs"
+													variant="outline"
+													onClick={() => {
+														setStdin(selectedExample.stdin);
+														setCustomInputMode(true);
+													}}
+												>
+													Try input
+												</Button>
+											</div>
 											<div className="grid gap-2 sm:grid-cols-2">
 												<div>
-													<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+													<p className="mb-1 font-ui text-[10px] uppercase tracking-wider text-muted-foreground">
 														Input
 													</p>
-													<pre className="max-h-24 overflow-auto rounded bg-background p-2 font-mono text-xs text-foreground">
-														{test.stdin || "(empty)"}
+													<pre className="max-h-20 overflow-auto rounded bg-card/60 p-2 font-mono text-xs text-foreground">
+														{selectedExample.stdin || "(empty)"}
 													</pre>
 												</div>
 												<div>
-													<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+													<p className="mb-1 font-ui text-[10px] uppercase tracking-wider text-muted-foreground">
 														Expected
 													</p>
-													<pre className="max-h-24 overflow-auto rounded bg-background p-2 font-mono text-xs text-foreground">
-														{test.expected || "(empty)"}
+													<pre className="max-h-20 overflow-auto rounded bg-card/60 p-2 font-mono text-xs text-foreground">
+														{selectedExample.expected || "(empty)"}
 													</pre>
 												</div>
 											</div>
-										</Disclosure>
-									))}
+										</div>
+									)}
 								</div>
 							)}
 						</div>
@@ -763,121 +925,8 @@ Passing tests alone does not establish conceptual mastery.`;
 				</section>
 			)}
 
-			{/* Compact editor toolbar */}
-			<div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border/60 bg-background px-3 py-1.5">
-				<div className="flex items-center gap-1.5">
-					<ThinSelect
-						value={language}
-						options={LANGUAGE_OPTIONS}
-						ariaLabel="Programming language"
-						disabled={running || languageLocked}
-						onChange={(next) => setLanguage(next)}
-						className="h-7 px-2"
-					/>
-					{languageLocked && (
-						<Hint label="Language is locked by this task" side="bottom">
-							<span className="inline-flex items-center text-muted-foreground" aria-label="Language locked by task">
-								<LockIcon className="size-3" aria-hidden="true" />
-							</span>
-						</Hint>
-					)}
-					{formatNotice && (
-						<span role="status" className="font-ui text-[11px] text-success">
-							{formatNotice}
-						</span>
-					)}
-				</div>
-
-				<div className="flex items-center gap-0.5">
-					<Hint label="Format code (Shift+Alt+F)" side="bottom">
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							aria-label="Format code"
-							disabled={running}
-							onClick={() => void handleFormat()}
-						>
-							<WandSparklesIcon className="size-3.5" aria-hidden="true" />
-						</Button>
-					</Hint>
-					<Hint label="Find and replace (Ctrl+F)" side="bottom">
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							aria-label="Find and replace"
-							onClick={() => editorRef.current?.openSearch()}
-						>
-							<SearchIcon className="size-3.5" aria-hidden="true" />
-						</Button>
-					</Hint>
-					<Hint label={prefs.lineWrap ? "Disable line wrap" : "Enable line wrap"} side="bottom">
-						<Button
-							type="button"
-							size="icon-xs"
-							variant="ghost"
-							aria-label="Toggle line wrap"
-							aria-pressed={prefs.lineWrap}
-							onClick={() => updatePrefs({ lineWrap: !prefs.lineWrap })}
-							className={prefs.lineWrap ? "bg-accent text-foreground" : "text-muted-foreground"}
-						>
-							<WrapTextIcon className="size-3.5" aria-hidden="true" />
-						</Button>
-					</Hint>
-					<div className="mx-0.5 flex items-center rounded border border-border/60 font-ui text-[11px]">
-						<button
-							type="button"
-							aria-label="Decrease editor font size"
-							disabled={prefs.fontSize <= 11}
-							onClick={() => updatePrefs({ fontSize: Math.max(11, prefs.fontSize - 1) })}
-							className="px-1.5 py-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"
-						>
-							−
-						</button>
-						<span className="px-1 tabular-nums text-muted-foreground">{prefs.fontSize}</span>
-						<button
-							type="button"
-							aria-label="Increase editor font size"
-							disabled={prefs.fontSize >= 20}
-							onClick={() => updatePrefs({ fontSize: Math.min(20, prefs.fontSize + 1) })}
-							className="px-1.5 py-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30"
-						>
-							+
-						</button>
-					</div>
-					{task && isModifiedFromStarter && (
-						<>
-							<Hint label="Compare with starter code" side="bottom">
-								<Button
-									type="button"
-									size="icon-xs"
-									variant="ghost"
-									aria-label="Compare with starter code"
-									onClick={() => setStarterDiffOpen(true)}
-								>
-									<GitCompareIcon className="size-3.5" aria-hidden="true" />
-								</Button>
-							</Hint>
-							<Hint label="Reset to starter code" side="bottom">
-								<Button
-									type="button"
-									size="icon-xs"
-									variant="ghost"
-									aria-label="Reset to starter code"
-									disabled={running}
-									onClick={() => setResetConfirmOpen(true)}
-								>
-									<RotateCcwIcon className="size-3.5" aria-hidden="true" />
-								</Button>
-							</Hint>
-						</>
-					)}
-				</div>
-			</div>
-
-			{/* Full-height CodeMirror 6 editor */}
-			<div className="relative flex min-h-40 flex-1 flex-col overflow-hidden">
+			{/* Spacious full-height CodeMirror 6 editor */}
+			<div className="relative flex min-h-48 flex-1 flex-col overflow-hidden">
 				<CodeEditor
 					ref={editorRef}
 					key={key}
@@ -898,12 +947,12 @@ Passing tests alone does not establish conceptual mastery.`;
 				/>
 			</div>
 
-			{/* Custom stdin drawer (always visible for practice/scratch; toggleable on graded tasks without revealing hidden tests) */}
+			{/* Custom stdin drawer (on demand for graded tasks, always available for practice/scratch) */}
 			{(!hasTaskTests || customInputMode) && (
-				<div className="shrink-0 border-t border-border/60 bg-card/30 px-3 py-2">
+				<div className="shrink-0 border-t border-border/60 bg-card/25 px-3 py-2">
 					<div className="mb-1 flex items-center justify-between gap-2">
-						<label htmlFor={`stdin-${lessonId}`} className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-							{hasTaskTests ? "Custom input (leaves graded draft intact)" : "Standard input"}
+						<label htmlFor={`stdin-${lessonId}`} className="font-ui text-[11px] text-muted-foreground">
+							{hasTaskTests ? "Custom input" : "Standard input"}
 						</label>
 						{hasTaskTests && (
 							<button
@@ -911,7 +960,7 @@ Passing tests alone does not establish conceptual mastery.`;
 								onClick={() => setCustomInputMode(false)}
 								className="font-ui text-[11px] text-muted-foreground hover:text-foreground"
 							>
-								Back to examples
+								Done
 							</button>
 						)}
 					</div>
@@ -921,16 +970,16 @@ Passing tests alone does not establish conceptual mastery.`;
 						rows={2}
 						value={stdin}
 						onChange={(event) => setStdin(event.target.value)}
-						placeholder="Enter input passed to stdin…"
+						placeholder="Input passed to stdin…"
 						className="w-full resize-y rounded-md border border-border/70 bg-background px-2.5 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground/60"
 					/>
 				</div>
 			)}
 
-			{/* Compact IDE status strip + sticky Run / Stop / Submit action bar */}
-			<div className="shrink-0 border-t border-border bg-card/40 px-3 py-2">
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<div className="flex flex-wrap items-center gap-1.5">
+			{/* Single clean bottom action + status bar */}
+			<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card/30 px-3 py-2">
+				<div className="flex items-center gap-1.5">
+					<Hint label="Run (Ctrl/⌘+Enter)" side="top">
 						<Button
 							type="button"
 							size="sm"
@@ -939,41 +988,51 @@ Passing tests alone does not establish conceptual mastery.`;
 							onClick={() => void execute(false, customInputMode)}
 						>
 							<PlayIcon className="size-3.5" aria-hidden="true" />
-							{hasTaskTests && !customInputMode ? "Run examples" : "Run"}
+							{hasTaskTests && !customInputMode ? "Run" : "Run"}
 						</Button>
-						{hasTaskTests && (
-							<Hint label="Try custom stdin without revealing hidden tests" side="top">
-								<Button
-									type="button"
-									size="sm"
-									variant="ghost"
-									aria-pressed={customInputMode}
-									disabled={running}
-									onClick={() => setCustomInputMode((value) => !value)}
-									className={customInputMode ? "bg-accent text-foreground" : "text-muted-foreground"}
-								>
-									<TerminalIcon className="size-3.5" aria-hidden="true" />
-									<span className="hidden sm:inline">Custom</span>
-								</Button>
-							</Hint>
-						)}
-						{run?.status === "running" && (
+					</Hint>
+					{hasTaskTests && (
+						<Hint label="Custom stdin (keeps graded draft intact)" side="top">
 							<Button
 								type="button"
-								size="sm"
-								variant="destructive"
-								onClick={() => {
-									void fetch(`/api/exercises/${run.id}`, { method: "DELETE" }).catch((err) =>
-										setError(String(err)),
-									);
-								}}
+								size="icon-sm"
+								variant="ghost"
+								aria-label="Toggle custom input"
+								aria-pressed={customInputMode}
+								disabled={running}
+								onClick={() => setCustomInputMode((value) => !value)}
+								className={customInputMode ? "bg-accent text-foreground" : "text-muted-foreground"}
 							>
-								<SquareIcon className="size-3" aria-hidden="true" />
-								Stop
+								<TerminalIcon className="size-3.5" aria-hidden="true" />
 							</Button>
+						</Hint>
+					)}
+					{run?.status === "running" && (
+						<Button
+							type="button"
+							size="sm"
+							variant="destructive"
+							onClick={() => {
+								void fetch(`/api/exercises/${run.id}`, { method: "DELETE" }).catch((err) => setError(String(err)));
+							}}
+						>
+							<SquareIcon className="size-3" aria-hidden="true" />
+							Stop
+						</Button>
+					)}
+					<span
+						id="exercise-editor-status"
+						className="hidden pl-1 font-ui text-[11px] tabular-nums text-muted-foreground sm:inline"
+					>
+						{cursor.line}:{cursor.col}
+						{saveState === "error" ? " · Unsaved" : ""}
+						{diagnostics.length > 0 && (
+							<span className="ml-1.5 text-error">· {diagnostics.length} err</span>
 						)}
-					</div>
+					</span>
+				</div>
 
+				<Hint label="Submit answer (Ctrl/⌘+Shift+Enter)" side="top">
 					<Button
 						type="button"
 						size="sm"
@@ -982,35 +1041,9 @@ Passing tests alone does not establish conceptual mastery.`;
 						onClick={requestSubmit}
 					>
 						<SendIcon className="size-3.5" aria-hidden="true" />
-						Submit answer
+						Submit
 					</Button>
-				</div>
-
-				<div
-					id="exercise-editor-status"
-					className="mt-1.5 flex items-center justify-between gap-2 font-ui text-[11px] text-muted-foreground"
-				>
-					<span className="truncate tabular-nums">
-						Ln {cursor.line}, Col {cursor.col}
-						{cursor.selectionLength > 0 ? ` (${cursor.selectionLength} sel)` : ""}
-						{" · "}
-						{saveState === "error" ? "Draft unsaved" : isModifiedFromStarter ? "Modified · Saved locally" : "Saved"}
-						{diagnostics.length > 0 && (
-							<span className="ml-2 text-error">
-								· {diagnostics.length} {diagnostics.length === 1 ? "diagnostic" : "diagnostics"}
-							</span>
-						)}
-					</span>
-					<Hint
-						label="Ctrl+Space: complete · Ctrl/⌘+Enter: run · Ctrl/⌘+Shift+Enter: submit · Shift+Alt+F: format · Alt+B/R/S: brief/results/scratch · ?: all shortcuts"
-						side="top"
-					>
-						<span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground/80">
-							<KeyboardIcon className="size-3" aria-hidden="true" />
-							<span>Shortcuts</span>
-						</span>
-					</Hint>
-				</div>
+				</Hint>
 			</div>
 
 			{error && (
@@ -1019,7 +1052,7 @@ Passing tests alone does not establish conceptual mastery.`;
 				</div>
 			)}
 
-			{/* Resizable Execution Results Panel (K03–K08) */}
+			{/* Clean borderless Execution Results Drawer */}
 			{activeRun && (
 				<>
 					{resultsOpen && (
@@ -1039,10 +1072,11 @@ Passing tests alone does not establish conceptual mastery.`;
 						style={resultsOpen ? { height: `${prefs.resultsHeight}px` } : undefined}
 						className="flex shrink-0 flex-col overflow-hidden border-t border-border bg-background"
 					>
-						<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card/40 px-3 py-1.5 font-ui text-xs">
+						<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/50 px-3 py-1.5 font-ui text-xs">
 							<button
 								type="button"
 								aria-expanded={resultsOpen}
+								title="Toggle results (Alt+R)"
 								onClick={() => setResultsOpen((value) => !value)}
 								className="flex min-w-0 items-center gap-1.5 text-left"
 							>
@@ -1075,7 +1109,7 @@ Passing tests alone does not establish conceptual mastery.`;
 									{headline?.label}
 								</span>
 								{formatDuration(activeRun.durationMs) && (
-									<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+									<span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
 										{formatDuration(activeRun.durationMs)}
 									</span>
 								)}
@@ -1113,42 +1147,34 @@ Passing tests alone does not establish conceptual mastery.`;
 						</div>
 
 						{resultsOpen && (
-							<div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
-								{/* Clickable compiler diagnostics (K06) */}
+							<div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2 text-xs">
 								{diagnostics.length > 0 && (
-									<div className="space-y-1">
-										<p className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-											Diagnostics
-										</p>
-										<ul className="space-y-1">
-											{diagnostics.map((item, idx) => (
-												<li key={`${item.line}:${item.col}:${idx}`}>
-													<button
-														type="button"
-														onClick={() => editorRef.current?.jumpTo(item.line, item.col)}
-														className="flex w-full items-start gap-2 rounded-md border border-error/30 bg-error/8 px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:bg-error/15"
-													>
-														<span className="shrink-0 tabular-nums text-error">
-															L{item.line}:{item.col}
-														</span>
-														<span className="min-w-0 flex-1 break-words text-foreground">
-															{item.message}
-														</span>
-													</button>
-												</li>
-											))}
-										</ul>
-									</div>
+									<ul className="space-y-1">
+										{diagnostics.map((item, idx) => (
+											<li key={`${item.line}:${item.col}:${idx}`}>
+												<button
+													type="button"
+													onClick={() => editorRef.current?.jumpTo(item.line, item.col)}
+													className="flex w-full items-start gap-2 rounded-md bg-error/8 px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:bg-error/15"
+												>
+													<span className="shrink-0 tabular-nums text-error">
+														L{item.line}:{item.col}
+													</span>
+													<span className="min-w-0 flex-1 break-words text-foreground">{item.message}</span>
+												</button>
+											</li>
+										))}
+									</ul>
 								)}
 
-								{/* Cases tab with expected-vs-actual LineDiff */}
 								{resultsTab === "cases" && activeRun.results && activeRun.results.length > 0 && (
-									<div className="space-y-2">
+									<div className="divide-y divide-border/50">
 										{activeRun.results.map((result) => (
 											<Disclosure
 												key={result.id}
-												variant="subtle"
+												variant="row"
 												defaultOpen={result.id === firstFailedId}
+												className="border-b-0"
 												title={
 													<span className="inline-flex items-center gap-1.5 font-ui text-xs">
 														{result.passed ? (
@@ -1163,24 +1189,14 @@ Passing tests alone does not establish conceptual mastery.`;
 												}
 												meta={formatDuration(result.durationMs) ?? (result.passed ? "Passed" : "Failed")}
 											>
-												<div className="space-y-2.5">
-													<div>
-														<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-															Input
-														</p>
-														<pre className="max-h-24 overflow-auto rounded bg-background p-2 font-mono text-xs text-foreground">
-															{result.stdin || "(empty)"}
-														</pre>
-													</div>
+												<div className="space-y-2">
+													<pre className="max-h-20 overflow-auto rounded bg-card/50 p-2 font-mono text-xs text-muted-foreground">
+														{result.stdin || "(empty stdin)"}
+													</pre>
 													{result.passed ? (
-														<div>
-															<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-																Output
-															</p>
-															<pre className="max-h-28 overflow-auto rounded bg-background p-2 font-mono text-xs text-foreground">
-																{result.actual || "(empty)"}
-															</pre>
-														</div>
+														<pre className="max-h-24 overflow-auto rounded bg-card/50 p-2 font-mono text-xs text-foreground">
+															{result.actual || "(empty output)"}
+														</pre>
 													) : (
 														<LineDiff
 															before={result.expected}
@@ -1188,18 +1204,13 @@ Passing tests alone does not establish conceptual mastery.`;
 															beforeLabel="Expected"
 															afterLabel="Actual"
 															showWhitespace
-															maxHeightClass="max-h-40"
+															maxHeightClass="max-h-36"
 														/>
 													)}
 													{result.stderr && (
-														<div>
-															<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-error">
-																Standard error
-															</p>
-															<pre className="max-h-32 overflow-auto rounded border border-error/30 bg-background p-2 font-mono text-xs text-error">
-																{result.stderr}
-															</pre>
-														</div>
+														<pre className="max-h-28 overflow-auto rounded bg-error/8 p-2 font-mono text-xs text-error">
+															{result.stderr}
+														</pre>
 													)}
 												</div>
 											</Disclosure>
@@ -1207,28 +1218,17 @@ Passing tests alone does not establish conceptual mastery.`;
 									</div>
 								)}
 
-								{/* Output tab with separated stdout and stderr */}
 								{(resultsTab === "output" || !activeRun.results?.length) && resultsTab !== "history" && (
-									<div className="space-y-2.5">
+									<div className="space-y-2">
 										{activeRun.stdout && (
-											<div>
-												<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-													Standard output
-												</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/60 bg-card/40 p-2.5 font-mono text-xs text-foreground">
-													{activeRun.stdout}
-												</pre>
-											</div>
+											<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-card/40 p-2.5 font-mono text-xs text-foreground">
+												{activeRun.stdout}
+											</pre>
 										)}
 										{activeRun.stderr && (
-											<div>
-												<p className="mb-1 font-ui text-[11px] uppercase tracking-wider text-error">
-													Standard error
-												</p>
-												<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-error/30 bg-error/6 p-2.5 font-mono text-xs text-error">
-													{activeRun.stderr}
-												</pre>
-											</div>
+											<pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-error/8 p-2.5 font-mono text-xs text-error">
+												{activeRun.stderr}
+											</pre>
 										)}
 										{!activeRun.stdout && !activeRun.stderr && activeRun.status !== "running" && (
 											<p className="font-ui text-xs text-muted-foreground">No output produced.</p>
@@ -1236,9 +1236,8 @@ Passing tests alone does not establish conceptual mastery.`;
 									</div>
 								)}
 
-								{/* Session attempt history tab (K07) */}
 								{resultsTab === "history" && (
-									<ul className="space-y-1">
+									<ul className="divide-y divide-border/40">
 										{runHistory.map((item) => {
 											const h = humanRunHeadline(item);
 											const selected = activeRun.id === item.id;
@@ -1251,10 +1250,8 @@ Passing tests alone does not establish conceptual mastery.`;
 															setResultsTab(item.results?.length ? "cases" : "output");
 														}}
 														className={cn(
-															"flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left font-ui text-xs transition-colors",
-															selected
-																? "border-foreground/30 bg-accent text-foreground"
-																: "border-border/60 bg-card/30 text-muted-foreground hover:text-foreground",
+															"flex w-full items-center justify-between gap-2 px-2 py-2 text-left font-ui text-xs transition-colors",
+															selected ? "bg-accent/60 text-foreground" : "text-muted-foreground hover:text-foreground",
 														)}
 													>
 														<span className="flex items-center gap-1.5 truncate">
@@ -1281,7 +1278,6 @@ Passing tests alone does not establish conceptual mastery.`;
 				</>
 			)}
 
-			{/* Setup dialog (HostDialog-based, from Slice 8) */}
 			{setup && (
 				<SetupDialog
 					language={setup}
@@ -1306,11 +1302,10 @@ Passing tests alone does not establish conceptual mastery.`;
 				/>
 			)}
 
-			{/* Reset-to-starter confirmation (J12) */}
 			<ConfirmDialog
 				open={resetConfirmOpen}
 				title="Reset code to starter?"
-				description="This replaces your current edits with the task’s starter template. Undo history will remain available until you leave."
+				description="This replaces your current edits with the task’s starter template. Undo history remains available until you leave."
 				confirmLabel="Reset to starter"
 				destructive
 				onCancel={() => setResetConfirmOpen(false)}
@@ -1320,7 +1315,6 @@ Passing tests alone does not establish conceptual mastery.`;
 				}}
 			/>
 
-			{/* First hidden-test reveal confirmation (K09) */}
 			<ConfirmDialog
 				open={submitConfirmOpen}
 				title="Submit and reveal hidden tests?"
@@ -1333,7 +1327,6 @@ Passing tests alone does not establish conceptual mastery.`;
 				}}
 			/>
 
-			{/* Compare against starter dialog (J12) */}
 			{task && (
 				<HostDialog
 					open={starterDiffOpen}

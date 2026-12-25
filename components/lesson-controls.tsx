@@ -104,7 +104,11 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 	return (
 		<section
 			aria-label="Lesson progress"
-			className="my-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-y border-border/60 py-3 font-ui text-xs"
+			className={
+				hasActions
+					? "my-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-y border-border/60 py-3 font-ui text-xs"
+					: "my-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/40 pt-3 font-ui text-xs"
+			}
 		>
 			<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
 				<span aria-live="polite" className="font-medium text-foreground">

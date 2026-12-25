@@ -464,6 +464,8 @@ export function SourcesWorkspace() {
 	const [addFeedback, setAddFeedback] = useState("");
 
 	const [focusedLessonId, setFocusedLessonId] = useState<string | null>(null);
+	const [expandedLessons, setExpandedLessons] = useState<Set<string>>(() => new Set());
+	const [mapOpen, setMapOpen] = useState(true);
 	const [selectedSourceId, setSelectedSourceId] = useState<string>("");
 	const [readerFormat, setReaderFormat] = useState<ReaderFormat>("formatted");
 	const [passageSearch, setPassageSearch] = useState("");
@@ -862,10 +864,25 @@ export function SourcesWorkspace() {
 	const focusLesson = useCallback((lessonId: string, scrollIntoView: boolean) => {
 		setFocusedLessonId(lessonId);
 		if (scrollIntoView) {
+			setExpandedLessons((prev) => {
+				if (prev.has(lessonId)) return prev;
+				const next = new Set(prev);
+				next.add(lessonId);
+				return next;
+			});
 			requestAnimationFrame(() => {
 				document.getElementById(`lesson-${lessonId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 			});
 		}
+	}, []);
+	const toggleLessonExpanded = useCallback((lessonId: string) => {
+		setFocusedLessonId(lessonId);
+		setExpandedLessons((prev) => {
+			const next = new Set(prev);
+			if (next.has(lessonId)) next.delete(lessonId);
+			else next.add(lessonId);
+			return next;
+		});
 	}, []);
 
 	const openPassageInMaterials = useCallback(
@@ -1484,87 +1501,33 @@ export function SourcesWorkspace() {
 
 										{goal.roadmap && (
 											<>
-												{/* Next Recommended Lesson Banner (locked goals) */}
-												{goal.lockedAt &&
-													(nextLesson ? (
-														(() => {
-															const nextProgress = goal.lessonProgress?.[nextLesson.id];
-															const bannerTag =
-																nextProgress?.status === "review-gaps"
-																	? "Needs review"
-																	: nextProgress?.status === "in-progress"
-																		? "Resume lesson"
-																		: "Next up";
-															return (
-																<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5">
-																	<div className="min-w-0 flex-1 space-y-1">
-																		<div className="flex items-center gap-2">
-																			<span className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
-																				{bannerTag}
-																			</span>
-																			<LessonStatusBadge progress={nextProgress} locked />
-																		</div>
-																		<h3 className="truncate font-prose text-base font-semibold text-foreground">
-																			{nextLesson.title}
-																		</h3>
-																		<p className="line-clamp-2 font-prose text-sm text-muted-foreground">
-																			{nextLesson.summary}
-																		</p>
-																	</div>
-																	<div className="flex shrink-0 items-center gap-2">
-																		<Button
-																			type="button"
-																			size="sm"
-																			disabled={busy}
-																			onClick={() => handleStartOrContinue(nextLesson)}
-																		>
-																			{nextProgress?.canContinue ? (
-																				<>
-																					<PlayIcon aria-hidden="true" className="size-3.5" />
-																					Continue
-																				</>
-																			) : nextProgress?.canRestart ? (
-																				<>
-																					<RotateCcwIcon aria-hidden="true" className="size-3.5" />
-																					Restart lesson
-																				</>
-																			) : (
-																				<>
-																					<PlayIcon aria-hidden="true" className="size-3.5" />
-																					Start lesson
-																				</>
-																			)}
-																		</Button>
-																	</div>
-																</div>
-															);
-														})()
-													) : (
-														<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/35 bg-success/10 px-4 py-3.5">
-															<div className="flex items-center gap-2.5">
-																<CheckCircle2Icon aria-hidden="true" className="size-4 text-success" />
-																<span className="font-prose text-sm font-medium text-foreground">
-																	All {plural(goal.roadmap.lessons.length, "lesson")} complete.
-																</span>
-															</div>
-															<Button
-																type="button"
-																size="sm"
-																variant="outline"
-																disabled={busy}
-																onClick={() => void act({ action: "duplicate", id: goal.id })}
-															>
-																<CopyIcon aria-hidden="true" className="size-3.5" />
-																Duplicate as draft
-															</Button>
+												{/* All-complete celebration banner (locked goals only when every lesson is finished) */}
+												{goal.lockedAt && !nextLesson && (
+													<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/35 bg-success/10 px-4 py-3">
+														<div className="flex items-center gap-2.5">
+															<CheckCircle2Icon aria-hidden="true" className="size-4 text-success" />
+															<span className="font-prose text-sm font-medium text-foreground">
+																All {plural(goal.roadmap.lessons.length, "lesson")} complete.
+															</span>
 														</div>
-													))}
+														<Button
+															type="button"
+															size="sm"
+															variant="outline"
+															disabled={busy}
+															onClick={() => void act({ action: "duplicate", id: goal.id })}
+														>
+															<CopyIcon aria-hidden="true" className="size-3.5" />
+															Duplicate as draft
+														</Button>
+													</div>
+												)}
 
 												{/* Draft Lock Callout */}
 												{!goal.lockedAt && (
 													<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/70 px-4 py-3">
 														<p className="font-prose text-sm text-muted-foreground">
-															Review the roadmap and source citations, then lock this goal to start learning.
+															Review the roadmap and citations, then lock to begin learning.
 														</p>
 														<Button
 															type="button"
@@ -1578,16 +1541,26 @@ export function SourcesWorkspace() {
 													</div>
 												)}
 
-												{/* Interactive Roadmap Diagram */}
+												{/* Collapsible Interactive Roadmap Diagram */}
 												<section
 													aria-label="Roadmap diagram"
-													className="rounded-xl border border-border/80 bg-card/40 p-4"
+													className="rounded-xl border border-border/70 bg-card/30 px-4 py-3"
 												>
-													<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-														<h3 className="font-ui text-xs uppercase tracking-wider text-muted-foreground">
+													<div className="flex flex-wrap items-center justify-between gap-2">
+														<button
+															type="button"
+															aria-expanded={mapOpen}
+															onClick={() => setMapOpen((v) => !v)}
+															className="inline-flex items-center gap-1.5 font-ui text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+														>
+															{mapOpen ? (
+																<ChevronDownIcon className="size-3.5" aria-hidden="true" />
+															) : (
+																<ChevronRightIcon className="size-3.5" aria-hidden="true" />
+															)}
 															Lesson map
-														</h3>
-														{goal.lockedAt && (
+														</button>
+														{mapOpen && goal.lockedAt && (
 															<div className="flex items-center gap-3 font-ui text-[11px] text-muted-foreground">
 																<span className="inline-flex items-center gap-1.5">
 																	<span className="size-2 border border-line-strong bg-background" />
@@ -1604,135 +1577,190 @@ export function SourcesWorkspace() {
 															</div>
 														)}
 													</div>
-													<div className="relative overflow-x-auto py-1">
-														<PlanDiagram
-															layout={roadmapPlan.layout}
-															nodes={goal.roadmap.lessons}
-															edges={goal.roadmap.edges}
-															statusOf={diagramStatusOf}
-															glowId={focusedLessonId ?? (goal.lockedAt ? nextLesson?.id ?? null : null)}
-															markerId={marker}
-															pad={Math.max(GRAPH_PAD + 16, GLOW_REACH)}
-															textCap={appearance.proseFontSize}
-															nodeLink={(id) => ({ href: `#lesson-${id}`, label: "Focus lesson" })}
-															onNodeClick={(href, event) => {
-																event.preventDefault();
-																const id = href.replace(/^#lesson-/, "");
-																focusLesson(id, true);
-															}}
-														/>
-														<PlanLayoutProbe probe={roadmapPlan.probe} />
-													</div>
+													{mapOpen && (
+														<div className="relative mt-3 overflow-x-auto py-1">
+															<PlanDiagram
+																layout={roadmapPlan.layout}
+																nodes={goal.roadmap.lessons}
+																edges={goal.roadmap.edges}
+																statusOf={diagramStatusOf}
+																glowId={focusedLessonId ?? (goal.lockedAt ? nextLesson?.id ?? null : null)}
+																markerId={marker}
+																pad={Math.max(GRAPH_PAD + 16, GLOW_REACH)}
+																textCap={appearance.proseFontSize}
+																nodeLink={(id) => ({ href: `#lesson-${id}`, label: "Focus lesson" })}
+																onNodeClick={(href, event) => {
+																	event.preventDefault();
+																	const id = href.replace(/^#lesson-/, "");
+																	focusLesson(id, true);
+																}}
+															/>
+															<PlanLayoutProbe probe={roadmapPlan.probe} />
+														</div>
+													)}
 												</section>
 
-												{/* Lesson Cards */}
-												<section aria-label="Roadmap lessons" className="space-y-3">
-													{goal.roadmap.lessons.map((lesson, index) => {
-														const progress = goal.lessonProgress?.[lesson.id];
-														const isFocused = focusedLessonId === lesson.id;
-														const actionLabel = progress?.canContinue
-															? "Continue"
-															: progress?.canRestart
-																? "Restart"
-																: "Start";
-														return (
-															<article
-																key={lesson.id}
-																id={`lesson-${lesson.id}`}
-																onClick={() => focusLesson(lesson.id, false)}
-																className={cn(
-																	"scroll-m-6 rounded-xl border bg-card/50 p-4 transition-colors",
-																	isFocused ? "border-ring bg-card" : "border-border/80 hover:border-border",
-																)}
-															>
-																<div className="flex flex-wrap items-start justify-between gap-3">
-																	<div className="min-w-0 flex-1 space-y-1">
-																		<div className="flex flex-wrap items-center gap-2">
-																			<span className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-border/80 bg-background font-ui text-[11px] text-muted-foreground tabular-nums">
+												{/* Compact Collapsible Lessons List with Expand All / Collapse All */}
+												<section aria-label="Roadmap lessons" className="space-y-2.5">
+													<div className="flex items-center justify-between gap-2 px-1">
+														<h3 className="font-ui text-xs uppercase tracking-wider text-muted-foreground">
+															Lessons · {goal.roadmap.lessons.length}
+														</h3>
+														<Button
+															type="button"
+															size="xs"
+															variant="ghost"
+															onClick={() => {
+																const allIds = goal.roadmap!.lessons.map((l) => l.id);
+																const allExpanded = allIds.every((id) => expandedLessons.has(id));
+																setExpandedLessons(allExpanded ? new Set() : new Set(allIds));
+															}}
+															className="font-ui text-xs text-muted-foreground hover:text-foreground"
+														>
+															{goal.roadmap.lessons.every((l) => expandedLessons.has(l.id))
+																? "Collapse all"
+																: "Expand all"}
+														</Button>
+													</div>
+
+													<div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/70 bg-card/30">
+														{goal.roadmap.lessons.map((lesson, index) => {
+															const progress = goal.lessonProgress?.[lesson.id];
+															const isFocused = focusedLessonId === lesson.id;
+															const isExpanded = expandedLessons.has(lesson.id);
+															const actionLabel = progress?.canContinue
+																? "Continue"
+																: progress?.canRestart
+																	? "Restart"
+																	: "Start";
+															return (
+																<article
+																	key={lesson.id}
+																	id={`lesson-${lesson.id}`}
+																	className={cn(
+																		"scroll-m-6 transition-colors",
+																		isFocused ? "bg-card/80" : "hover:bg-card/50",
+																	)}
+																>
+																	<div className="flex items-center gap-2.5 px-3.5 py-2.5">
+																		<button
+																			type="button"
+																			aria-expanded={isExpanded}
+																			onClick={() => toggleLessonExpanded(lesson.id)}
+																			className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+																		>
+																			{isExpanded ? (
+																				<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+																			) : (
+																				<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+																			)}
+																			<span className="w-4 shrink-0 font-ui text-xs tabular-nums text-muted-foreground/70">
 																				{index + 1}
 																			</span>
-																			<h4 className="font-prose text-base font-medium text-foreground">
+																			<h4 className="min-w-0 truncate font-prose text-sm font-medium text-foreground">
 																				{lesson.title}
 																			</h4>
 																			<LessonStatusBadge progress={progress} locked={Boolean(goal.lockedAt)} />
-																		</div>
-																		<p className="font-prose text-sm leading-relaxed text-muted-foreground">
-																			{lesson.summary}
-																		</p>
+																			<span className="ml-auto hidden shrink-0 font-ui text-[11px] text-muted-foreground sm:inline">
+																				{plural(lesson.passageIds.length, "passage")}
+																			</span>
+																		</button>
+
+																		{goal.lockedAt && (
+																			<Button
+																				type="button"
+																				size="xs"
+																				variant={
+																					nextLesson?.id === lesson.id
+																						? "default"
+																						: progress?.canContinue
+																							? "outline"
+																							: "ghost"
+																				}
+																				disabled={busy}
+																				onClick={() => handleStartOrContinue(lesson)}
+																				className="shrink-0"
+																			>
+																				{progress?.canContinue ? (
+																					<PlayIcon aria-hidden="true" className="size-3" />
+																				) : progress?.canRestart ? (
+																					<RotateCcwIcon aria-hidden="true" className="size-3" />
+																				) : (
+																					<PlayIcon aria-hidden="true" className="size-3" />
+																				)}
+																				{actionLabel}
+																			</Button>
+																		)}
 																	</div>
 
-																	{goal.lockedAt && (
-																		<Button
-																			type="button"
-																			size="sm"
-																			variant={progress?.canContinue ? "default" : "outline"}
-																			disabled={busy}
-																			onClick={(event) => {
-																				event.stopPropagation();
-																				handleStartOrContinue(lesson);
-																			}}
-																		>
-																			{progress?.canContinue ? (
-																				<PlayIcon aria-hidden="true" className="size-3.5" />
-																			) : progress?.canRestart ? (
-																				<RotateCcwIcon aria-hidden="true" className="size-3.5" />
-																			) : (
-																				<PlayIcon aria-hidden="true" className="size-3.5" />
+																	{isExpanded && (
+																		<div className="space-y-3 border-t border-border/40 bg-background/40 px-4 py-3 pl-11">
+																			<p className="font-prose text-sm leading-relaxed text-muted-foreground">
+																				{lesson.summary}
+																			</p>
+
+																			{lesson.objectives.length > 0 && (
+																				<div className="space-y-1">
+																					<p className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+																						Objectives
+																						{progress && goal.lockedAt && progress.totalObjectives > 0
+																							? ` · ${progress.masteredObjectives}/${progress.totalObjectives}`
+																							: ""}
+																					</p>
+																					<ul className="list-disc space-y-1 pl-4 font-prose text-xs text-foreground/85">
+																						{lesson.objectives.map((objective) => (
+																							<li key={objective}>{objective}</li>
+																						))}
+																					</ul>
+																				</div>
 																			)}
-																			{actionLabel}
-																		</Button>
+
+																			{lesson.passageIds.length > 0 && (
+																				<div className="space-y-1.5">
+																					<p className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+																						Citations
+																					</p>
+																					<div className="flex flex-wrap items-center gap-1.5">
+																						{lesson.passageIds.map((pid, idx) => {
+																							const lookup = passageIndex.get(pid);
+																							const shortName = lookup
+																								? shortLocation(
+																										lookup.source.name,
+																										lookup.passage.location,
+																										lookup.passageNumber,
+																									)
+																								: `Passage ${idx + 1}`;
+																							const fullTitle = lookup
+																								? `${lookup.source.name} — ${lookup.passage.location}`
+																								: `Passage ${idx + 1}`;
+																							return (
+																								<button
+																									key={pid}
+																									type="button"
+																									title={fullTitle}
+																									onClick={() =>
+																										setCitationDrawer({
+																											lessonTitle: lesson.title,
+																											passageIds: lesson.passageIds,
+																											index: idx,
+																										})
+																									}
+																									className="inline-flex max-w-60 items-center gap-1.5 rounded-md border border-border/70 bg-background px-2 py-1 font-ui text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+																								>
+																									{lookup && <SourceKindIcon kind={lookup.source.kind} className="size-3 shrink-0" />}
+																									<span className="truncate">{shortName}</span>
+																								</button>
+																							);
+																						})}
+																					</div>
+																				</div>
+																			)}
+																		</div>
 																	)}
-																</div>
-
-																<div
-																	className="mt-3 flex flex-wrap items-center gap-1.5"
-																	onClick={(event) => event.stopPropagation()}
-																>
-																	{lesson.passageIds.map((pid, idx) => {
-																		const lookup = passageIndex.get(pid);
-																		const chipLabel = lookup
-																			? `${lookup.source.name} · ${shortLocation(lookup.source.name, lookup.passage.location, lookup.passageNumber)}`
-																			: `Passage ${idx + 1}`;
-																		return (
-																			<button
-																				key={pid}
-																				type="button"
-																				onClick={() =>
-																					setCitationDrawer({
-																						lessonTitle: lesson.title,
-																						passageIds: lesson.passageIds,
-																						index: idx,
-																					})
-																				}
-																				className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 py-1 font-ui text-[11px] text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
-																			>
-																				{lookup && <SourceKindIcon kind={lookup.source.kind} className="size-3" />}
-																				<span className="truncate">{chipLabel}</span>
-																			</button>
-																		);
-																	})}
-																</div>
-
-																<div className="mt-2.5" onClick={(event) => event.stopPropagation()}>
-																	<Disclosure
-																		variant="plain"
-																		title="Objectives"
-																		meta={
-																			progress && goal.lockedAt && progress.totalObjectives > 0
-																				? `${progress.masteredObjectives}/${progress.totalObjectives}`
-																				: String(lesson.objectives.length)
-																		}
-																	>
-																		<ul className="list-disc space-y-1 pl-4 font-prose text-sm text-muted-foreground">
-																			{lesson.objectives.map((objective) => (
-																				<li key={objective}>{objective}</li>
-																			))}
-																		</ul>
-																	</Disclosure>
-																</div>
-															</article>
-														);
-													})}
+																</article>
+															);
+														})}
+													</div>
 												</section>
 											</>
 										)}
