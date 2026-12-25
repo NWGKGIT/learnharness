@@ -112,11 +112,13 @@ func main() {
 	});
 
 	it("tags language-aware vs lexical completions and supports explicit Ctrl+Space on empty prefix", () => {
-		const doc = `package main
-func main() {
-	// customTokenInComment
-	
-}`;
+		const doc = [
+			"package main",
+			"func main() {",
+			"\t// customTokenInComment",
+			"\t",
+			"}",
+		].join("\n");
 		const emptyLinePos = doc.indexOf("\t\n}") + 1;
 		assert.equal(getLocalCompletions("go", doc, emptyLinePos, false), null);
 		const explicitRes = getLocalCompletions("go", doc, emptyLinePos, true);
@@ -372,7 +374,7 @@ describe("Local fallback formatter", () => {
 public static void main(String[] args) {
 String s = "{not a brace}"; // { also ignored
 if (true) {
-System.out.println(s);   
+System.out.println(s);${"   "}
 } else {
 System.out.println("done");
 }
