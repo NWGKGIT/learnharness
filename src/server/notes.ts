@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { PATHS } from "../../config.ts";
 import { NotesStore } from "../store/notes.ts";
-import { noteContentSchema, notesGraph, noteIdentity, notesReconciliationDue } from "../core/notes.ts";
+import { noteContentSchema, noteTagSchema, notesGraph, noteIdentity, notesReconciliationDue } from "../core/notes.ts";
 import { noteCandidates, NOTES_EMBEDDING_MODEL } from "./notes-embeddings.ts";
 import { prepareNote, resolveNoteConflict, reconcileNotes } from "../agent/notes-maintenance.ts";
 import { organizeNote } from "../agent/notes-organizer.ts";
@@ -37,80 +37,130 @@ function enqueue(id: string) {
 			const proposal = await organizeNote(snippet.text, candidates.pages, store.pages().map(({ id, title, concepts }) => ({ id, title, concepts })), piEngineForSpec(spec, false));
 			if (candidates.notice) proposal.summary += ` ${candidates.notice}`;
 			store.apply(id, proposal, revision, new Set(candidates.pages.map((page) => page.id)));
-   scheduleReconciliation();
+			scheduleReconciliation();
 		} catch (error) { store.saveSnippet({ ...snippet, status: "failed", message: error instanceof Error ? error.message : "Organization failed; your snippet is saved." }); }
 	}).finally(() => queue.active.delete(id));
 }
 
-export function notesSnapshot() {
-	const store = notesStore();
-	for (const snippet of store.snippets()) if (["pending", "processing"].includes(snippet.status) && !queue.active.has(snippet.id)) store.saveSnippet({ ...snippet, status: "failed", message: "Organization was interrupted. Retry when ready; the original is preserved." });
+export function notesSnapshot(store: NotesStore = notesStore()) {
+	for (const snippet of store.snippets()) {
+		if (["pending", "processing"].includes(snippet.status) && !queue.active.has(snippet.id)) {
+			store.saveSnippet({ ...snippet, status: "failed", message: "Organization was interrupted. Retry when ready; the original is preserved." });
+		}
+	}
 	const pages = store.pages();
-	return Response.json({ revision: store.revision(), pages, snippets: store.snippets(), history: store.history(), originals: Object.fromEntries([...new Set(pages.flatMap((page) => page.origins))].map((id) => [id, store.snippet(id)])), graph: notesGraph(pages), embeddingModel: NOTES_EMBEDDING_MODEL, maintenance:store.maintenance() });
+	return Response.json({
+		revision: store.revision(),
+		pages,
+		snippets: store.snippets(),
+		history: store.history(),
+		originals: Object.fromEntries([...new Set(pages.flatMap((page) => page.origins))].map((id) => [id, store.snippet(id)])),
+		graph: notesGraph(pages),
+		embeddingModel: NOTES_EMBEDDING_MODEL,
+		maintenance: store.maintenance(),
+	});
 }
 
 async function notesEngine(background = false) {
- const spec=resolveRoleSpec("extractor",stores.settingsStore.readSettings());
- if(!spec) throw new Error("Configure the notes organizer model in Settings.");
- if(isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
- if(!providerKeyPresent(spec.provider)) throw new Error("The notes organizer provider is not connected.");
- return piEngineForSpec(spec,background);
+	const spec = resolveRoleSpec("extractor", stores.settingsStore.readSettings());
+	if (!spec) throw new Error("Configure the notes organizer model in Settings.");
+	if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
+	if (!providerKeyPresent(spec.provider)) throw new Error("The notes organizer provider is not connected.");
+	return piEngineForSpec(spec, background);
 }
+
 function scheduleReconciliation() {
- const store=notesStore(); const state=store.maintenance();
- if(queue.maintenanceActive || !notesReconciliationDue(state,store.revision())) return;
- queue.maintenanceActive=true;
- store.saveMaintenance({...state,status:"queued",message:"Library reconciliation queued"});
- queue.tail=queue.tail.catch(()=>{}).then(async()=>{
-  const start=store.maintenance();
-  store.saveMaintenance({...start,status:"running",message:"Checking duplicate notes and equivalent concepts"});
-  try {
-   const engine=await notesEngine(true);
-   // Put similar titles together; bounded batches keep large libraries within model context.
-   const remaining=store.pages().sort((a,b)=>noteIdentity(a.title).localeCompare(noteIdentity(b.title))).map(p=>p.id);
-   const reviews:Array<{pageIds:string[];reason:string}>=[];
-   while(remaining.length) {
-    const ids:string[]=[];let size=0;
-    while(remaining.length && ids.length<12){const id=remaining[0]!;const page=store.page(id);const length=JSON.stringify(page).length;if(ids.length && size+length>180000)break;remaining.shift();if(page){ids.push(id);size+=length;}}
-    const pages=ids.map(id=>store.page(id)!).filter(Boolean);if(pages.length<2)continue;
-    const revision=store.revision();
-    const result=await reconcileNotes(pages,engine,store.pages());
-    store.reconcile(result,revision);reviews.push(...result.reviews);
-   }
-   const latest=store.maintenance();
-   store.saveMaintenance({...latest,status:"idle",message:"Library reconciled. Originals and revision history preserved.",checkedRevision:store.revision(),imports:Math.max(0,latest.imports-start.imports),lastRun:Date.now(),reviews});
-  } catch(error) {
-   store.saveMaintenance({...store.maintenance(),status:"failed",message:error instanceof Error?error.message:"Reconciliation failed",lastRun:Date.now()});
-  }
- }).finally(()=>{queue.maintenanceActive=false;});
+	const store = notesStore(); const state = store.maintenance();
+	if (queue.maintenanceActive || !notesReconciliationDue(state, store.revision())) return;
+	queue.maintenanceActive = true;
+	store.saveMaintenance({ ...state, status: "queued", message: "Library reconciliation queued" });
+	queue.tail = queue.tail.catch(() => {}).then(async () => {
+		const start = store.maintenance();
+		store.saveMaintenance({ ...start, status: "running", message: "Checking duplicate notes and equivalent concepts" });
+		try {
+			const engine = await notesEngine(true);
+			// Put similar titles together; bounded batches keep large libraries within model context.
+			const remaining = store.pages().sort((a, b) => noteIdentity(a.title).localeCompare(noteIdentity(b.title))).map((p) => p.id);
+			const reviews: Array<{ pageIds: string[]; reason: string }> = [];
+			while (remaining.length) {
+				const ids: string[] = []; let size = 0;
+				while (remaining.length && ids.length < 12) {
+					const id = remaining[0]!;
+					const page = store.page(id);
+					const length = JSON.stringify(page).length;
+					if (ids.length && size + length > 180000) break;
+					remaining.shift();
+					if (page) { ids.push(id); size += length; }
+				}
+				const pages = ids.map((id) => store.page(id)!).filter(Boolean);
+				if (pages.length < 2) continue;
+				const revision = store.revision();
+				const result = await reconcileNotes(pages, engine, store.pages());
+				store.reconcile(result, revision);
+				reviews.push(...result.reviews);
+			}
+			const latest = store.maintenance();
+			store.saveMaintenance({ ...latest, status: "idle", message: "Library reconciled. Originals and revision history preserved.", checkedRevision: store.revision(), imports: Math.max(0, latest.imports - start.imports), lastRun: Date.now(), reviews });
+		} catch (error) {
+			store.saveMaintenance({ ...store.maintenance(), status: "failed", message: error instanceof Error ? error.message : "Reconciliation failed", lastRun: Date.now() });
+		}
+	}).finally(() => { queue.maintenanceActive = false; });
 }
 
 const actionSchema = z.discriminatedUnion("action", [
-	z.object({action:z.literal("maintain")}).strict(),
- z.object({action:z.literal("prepare"),id:z.string(),revision:z.number().int()}).strict(),
- z.object({action:z.literal("resolve"),id:z.string(),revision:z.number().int(),conflictId:z.string(),optionId:z.string()}).strict(),
- z.object({ action: z.literal("paste"), text: z.string().trim().min(1).max(30_000) }).strict(),
+	z.object({ action: z.literal("maintain") }).strict(),
+	z.object({ action: z.literal("prepare"), id: z.string(), revision: z.number().int() }).strict(),
+	z.object({ action: z.literal("resolve"), id: z.string(), revision: z.number().int(), conflictId: z.string(), optionId: z.string() }).strict(),
+	z.object({ action: z.literal("paste"), text: z.string().trim().min(1).max(30_000) }).strict(),
 	z.object({ action: z.literal("retry"), id: z.string() }).strict(),
+	z.object({ action: z.literal("create"), revision: z.number().int(), content: noteContentSchema }).strict(),
+	z.object({ action: z.literal("meta"), id: z.string(), revision: z.number().int(), pinned: z.boolean().optional(), tags: z.array(noteTagSchema).max(20).optional() }).strict(),
+	z.object({ action: z.literal("bulkDelete"), ids: z.array(z.string().min(1)).min(1).max(200), revision: z.number().int() }).strict(),
 	z.object({ action: z.literal("edit"), id: z.string(), revision: z.number().int(), content: noteContentSchema }).strict(),
 	z.object({ action: z.literal("delete"), id: z.string(), revision: z.number().int() }).strict(),
 	z.object({ action: z.literal("restore"), historyId: z.number().int(), revision: z.number().int() }).strict(),
 ]);
-export async function notesAction(request: Request) {
+
+export async function notesAction(request: Request, store: NotesStore = notesStore()) {
 	const result = actionSchema.safeParse(await request.json().catch(() => null));
-	if (!result.success) return Response.json({ error: "Invalid note action. Pasted snippets must contain 1–30,000 characters." }, { status: 400 });
-	const input = result.data; const store = notesStore();
+	if (!result.success) return Response.json({ error: "Invalid note action. Check the note fields or snippet length (1–30,000 characters)." }, { status: 400 });
+	const input = result.data;
 	try {
-		if (input.action === "maintain") { store.normalizeExact(store.revision()); scheduleReconciliation(); }
-  else if(input.action === "prepare" || input.action === "resolve") {
-   const page=store.page(input.id);if(!page) throw new Error("Note not found");
-   if(store.revision()!==input.revision) throw new Error("Notes changed. Reload before trying again.");
-   const content=input.action === "prepare" ? await prepareNote(page,await notesEngine()) : await resolveNoteConflict(page,input.conflictId,input.optionId,await notesEngine());
-   store.edit(input.id,content,input.revision,input.action === "resolve" ? "Accepted conflict choice" : "Prepared interactive note and conflict choices");
-  }
-  else if (input.action === "paste") { const snippet = store.addSnippet(input.text); enqueue(snippet.id); }
-		else if (input.action === "retry") { const snippet = store.snippet(input.id); if (!snippet || snippet.status !== "failed") throw new Error("Only failed snippets can be retried"); store.saveSnippet({ ...snippet, status: "pending", message: "Waiting to retry" }); enqueue(input.id); }
-		else if (input.action === "restore") store.undo(input.historyId, input.revision);
-		else store.edit(input.id, input.action === "edit" ? input.content : null, input.revision);
-		return notesSnapshot();
-	} catch (error) { return Response.json({ error: error instanceof Error ? error.message : "Could not update notes" }, { status: 409 }); }
+		if (input.action === "maintain") {
+			store.normalizeExact(store.revision());
+			if (store === instance) scheduleReconciliation();
+		} else if (input.action === "prepare" || input.action === "resolve") {
+			const page = store.page(input.id);
+			if (!page) throw new Error("Note not found");
+			if (store.revision() !== input.revision) throw new Error("Notes changed. Reload before trying again.");
+			const content = input.action === "prepare"
+				? await prepareNote(page, await notesEngine())
+				: await resolveNoteConflict(page, input.conflictId, input.optionId, await notesEngine());
+			store.edit(input.id, content, input.revision, input.action === "resolve" ? "Accepted conflict choice" : "Prepared interactive note and conflict choices");
+		} else if (input.action === "paste") {
+			const snippet = store.addSnippet(input.text);
+			enqueue(snippet.id);
+		} else if (input.action === "retry") {
+			const snippet = store.snippet(input.id);
+			if (!snippet || snippet.status !== "failed") throw new Error("Only failed snippets can be retried");
+			store.saveSnippet({ ...snippet, status: "pending", message: "Waiting to retry" });
+			enqueue(input.id);
+		} else if (input.action === "create") {
+			store.createPage(input.content, input.revision);
+		} else if (input.action === "meta") {
+			store.updateMeta(input.id, {
+				...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+				...(input.tags !== undefined ? { tags: input.tags } : {}),
+			}, input.revision);
+		} else if (input.action === "bulkDelete") {
+			store.bulkDelete(input.ids, input.revision);
+		} else if (input.action === "restore") {
+			store.undo(input.historyId, input.revision);
+		} else {
+			store.edit(input.id, input.action === "edit" ? input.content : null, input.revision);
+		}
+		return notesSnapshot(store);
+	} catch (error) {
+		return Response.json({ error: error instanceof Error ? error.message : "Could not update notes" }, { status: 409 });
+	}
 }

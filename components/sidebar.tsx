@@ -899,31 +899,81 @@ function SessionsSidebar() {
 
 				{/* Core doors always lead explicit plugin sidebar placements. */}
 				<PluginSidebarActions>
-					<Link href="/sources" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><LibraryIcon className="size-3" aria-hidden="true" />Sources</Link>
-					<Link href="/notes" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><NotebookPenIcon className="size-3" aria-hidden="true" />Notes</Link>
-					<Link href="/grill" className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><FlameIcon className="size-3" aria-hidden="true" />Grill<span className="sr-only">assess understanding and repair gaps</span></Link>
-					<button
-						type="button"
-						data-testid="new-session"
-						title="Learn"
-						onClick={() => router.push("/learn")}
-						className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<PlusIcon className="size-3 shrink-0" />
-						<span className="min-w-0 truncate">Learn</span>
-						<span className="sr-only">create a new lesson</span>
-					</button>
-					<button
-						type="button"
-						data-testid="new-session-practice"
-						title="Practice"
-						onClick={() => router.push("/chat/new?mode=practice")}
-						className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<DumbbellIcon className="size-3 shrink-0" />
-						<span className="min-w-0 truncate">Practice</span>
-						<span className="sr-only">create a new practice session</span>
-					</button>
+					<Hint label="Sources" action="go-sources" side="right">
+						<Link
+							href="/sources"
+							aria-current={pathname.startsWith("/sources") ? "page" : undefined}
+							className={cn(
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								pathname.startsWith("/sources") ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<LibraryIcon className="size-3" aria-hidden="true" />
+							Sources
+						</Link>
+					</Hint>
+					<Hint label="Notes" action="go-notes" side="right">
+						<Link
+							href="/notes"
+							aria-current={pathname.startsWith("/notes") ? "page" : undefined}
+							className={cn(
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								pathname.startsWith("/notes") ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<NotebookPenIcon className="size-3" aria-hidden="true" />
+							Notes
+						</Link>
+					</Hint>
+					<div className="col-span-2 my-1 border-t border-border/50" aria-hidden="true" />
+					<Hint label="Learn" action="go-learn" side="right">
+						<button
+							type="button"
+							data-testid="new-session"
+							title="Learn"
+							aria-current={pathname === "/learn" ? "page" : undefined}
+							onClick={() => router.push("/learn")}
+							className={cn(
+								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								pathname === "/learn" ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<PlusIcon className="size-3 shrink-0" />
+							<span className="min-w-0 truncate">Learn</span>
+							<span className="sr-only">create a new lesson</span>
+						</button>
+					</Hint>
+					<Hint label="Grill" action="go-grill" side="right">
+						<Link
+							href="/grill"
+							aria-current={pathname === "/grill" ? "page" : undefined}
+							className={cn(
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								pathname === "/grill" ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<FlameIcon className="size-3" aria-hidden="true" />
+							Grill
+							<span className="sr-only">assess understanding and repair gaps</span>
+						</Link>
+					</Hint>
+					<Hint label="Practice" action="go-practice" side="right">
+						<button
+							type="button"
+							data-testid="new-session-practice"
+							title="Practice"
+							aria-current={pathname === "/chat/new" ? "page" : undefined}
+							onClick={() => router.push("/chat/new?mode=practice")}
+							className={cn(
+								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								pathname === "/chat/new" ? "bg-accent text-foreground" : "text-muted-foreground",
+							)}
+						>
+							<DumbbellIcon className="size-3 shrink-0" />
+							<span className="min-w-0 truncate">Practice</span>
+							<span className="sr-only">create a new practice session</span>
+						</button>
+					</Hint>
 				</PluginSidebarActions>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">

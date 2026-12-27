@@ -37,6 +37,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import type React from "react";
@@ -173,12 +174,10 @@ export function SetupKeysBody({
 						data-testid="setup-key-provider"
 						aria-expanded={menuOpen}
 						onClick={onToggleMenu}
-						className="flex h-7 w-full items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
+						className="group flex h-8 w-full items-center gap-2 rounded-md border border-border/80 bg-card/50 px-2.5 font-ui text-xs text-foreground transition-colors hover:border-foreground/30 hover:bg-accent/60"
 					>
 						<span className="min-w-0 flex-1 truncate text-left">{provider ? provider.label : "Pick a provider…"}</span>
-						<span aria-hidden className="text-muted-foreground">
-							▾
-						</span>
+						<ChevronDownIcon aria-hidden="true" strokeWidth={1.85} className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-aria-expanded:rotate-180" />
 					</button>
 					{menuOpen && (
 						<MenuShell
@@ -502,12 +501,10 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 												data-testid={`setup-trigger-${slot}`}
 												aria-expanded={openMenu?.slot === slot && openMenu.kind === "model"}
 												onClick={() => setOpenMenu(openMenu?.slot === slot && openMenu.kind === "model" ? null : { slot, kind: "model" })}
-												className="flex h-7 min-w-40 w-full items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
+												className="group flex h-8 min-w-40 w-full items-center gap-2 rounded-md border border-border/80 bg-card/50 px-2.5 font-ui text-xs text-foreground transition-colors hover:border-foreground/30 hover:bg-accent/60"
 											>
-												<span className="min-w-0 flex-1 truncate">{entry ? prettyModel(entry.id) : "Pick a model…"}</span>
-												<span aria-hidden className="text-muted-foreground">
-													▾
-												</span>
+												<span className="min-w-0 flex-1 truncate text-left">{entry ? prettyModel(entry.id) : "Pick a model…"}</span>
+												<ChevronDownIcon aria-hidden="true" strokeWidth={1.85} className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-aria-expanded:rotate-180" />
 											</button>
 											</Hint>
 											{/* Anchor by TESTID, not a ref (the settings-section pattern):
@@ -561,14 +558,12 @@ function OpenSetupDialog({ onClose, onDone }: SetupDialogProps) {
 												aria-expanded={openMenu?.slot === slot && openMenu.kind === "thinking"}
 												disabled={!entry}
 												onClick={() => setOpenMenu(openMenu?.slot === slot && openMenu.kind === "thinking" ? null : { slot, kind: "thinking" })}
-												className="flex h-7 w-24 items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 disabled:cursor-not-allowed disabled:opacity-40"
+												className="group flex h-8 w-26 items-center gap-1.5 rounded-md border border-border/80 bg-card/50 px-2 font-ui text-xs text-foreground transition-colors hover:border-foreground/30 hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-40"
 											>
 												<span className="min-w-0 flex-1 truncate text-left">
 													{entry ? (level ? THINKING_LABEL[level] ?? level : "…") : "—"}
 												</span>
-												<span aria-hidden className="text-muted-foreground">
-													▾
-												</span>
+												<ChevronDownIcon aria-hidden="true" strokeWidth={1.85} className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-aria-expanded:rotate-180" />
 											</button>
 											{openMenu?.slot === slot && openMenu.kind === "thinking" && (
 												<MenuShell

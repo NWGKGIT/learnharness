@@ -5,7 +5,17 @@ import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { LessonControls, useLessonControls } from "./lesson-controls";
 import { ExerciseWorkspace, type ExerciseSubmissionStatus } from "./exercise-workspace";
+import { ExerciseSubmissionCard, parseExerciseSubmission } from "./exercise-submission-card";
 import { LessonNavigation } from "./lesson-navigation";
+import {
+	computeLessonWorkspaceLayout,
+	DEFAULT_CODE_WIDTH,
+	readStoredCodeWidth,
+	SIDE_PANEL_DEFAULT_WIDTH,
+	writeStoredCodeWidth,
+} from "./lesson-layout";
+import { SplitHandle } from "./ui/split-handle";
+import { SegmentedTabs } from "./ui/segmented-tabs";
 import { LessonPlan } from "./lesson-plan";
 import { lessonPlan, lessonPlanStatuses, userFacingTextOf } from "@/src/core";
 import { usePlugins } from "./plugins";
@@ -83,7 +93,7 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, CodeIcon, DumbbellIcon, ListTreeIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
@@ -1091,7 +1101,7 @@ export function Chat({
 			sideThread.close(id);
 		}, () => {}); // Keep the companion and its dictation error visible.
 	}, [recording.finishFor, sideThread.state?.threadId, sideThread.state?.mode, sideThread.close, surfaceTarget]);
-	const expandSideThread = () => { sideNavigation.current++; sideThread.expand(); };
+	const expandSideThread = () => { sideNavigation.current++; setActiveCompanionTab("side"); sideThread.expand(); };
 	const floatSideThread = () => {
 		sideNavigation.current++;
 		findSurfaceBoundary(surfaceTarget)?.rightPanel?.forgetIntent(NATIVE_SIDE_PANEL_IDENTITY);
@@ -1106,6 +1116,7 @@ export function Chat({
 		return true;
 	}, [surfaceTarget, controller]);
 	const openSideThread = useCallback((args: SideThreadOpenArgs) => {
+		setActiveCompanionTab("side");
 		revealDockedSideThread();
 		const navigation = ++sideNavigation.current;
 		const current = sideThread.state;
@@ -1353,6 +1364,100 @@ export function Chat({
 	}, [messages, lessonSession?.sections.length]);
 	const showOutlineAction = lessonSession?.phase === "outline" && !!outlinePart;
 	const [codeOpen, setCodeOpen] = useState(false);
+	const [codeMaximized, setCodeMaximized] = useState(false);
+	const [lessonDrawerOpen, setLessonDrawerOpen] = useState(false);
+	const [preferredCodeWidth, setPreferredCodeWidth] = useState(DEFAULT_CODE_WIDTH);
+	const [activeCompanionTab, setActiveCompanionTab] = useState<"code" | "side">("code");
+	const [frameWidth, setFrameWidth] = useState(1152);
+	const [sidePanelWidth, setSidePanelWidth] = useState(SIDE_PANEL_DEFAULT_WIDTH);
+	useEffect(() => {
+		setPreferredCodeWidth(readStoredCodeWidth());
+	}, []);
+	useLayoutEffect(() => {
+		const frame = pageFrameRef.current;
+		if (!frame) return;
+		const measure = () => {
+			if (frame.clientWidth > 0) setFrameWidth(frame.clientWidth);
+			const rightW = rightPanelRef.current?.getBoundingClientRect().width ?? 0;
+			if (rightW >= 240) setSidePanelWidth(rightW);
+		};
+		measure();
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+		observer?.observe(frame);
+		if (rightPanelRef.current) observer?.observe(rightPanelRef.current);
+		window.addEventListener("resize", measure);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", measure);
+		};
+	}, [sideThread.state?.mode]);
+	const openCodeWorkspace = useCallback((open: boolean) => {
+		setCodeOpen(open);
+		if (open) setActiveCompanionTab("code");
+		else setCodeMaximized(false);
+	}, []);
+	useEffect(() => {
+		const onToggleCode = () => {
+			if (!isLearningLesson) return;
+			setCodeOpen((prev) => {
+				const next = !prev;
+				if (next) setActiveCompanionTab("code");
+				else setCodeMaximized(false);
+				return next;
+			});
+		};
+		const onToggleOutline = () => {
+			if (isLearningLesson && lessonSession) setLessonDrawerOpen((prev) => !prev);
+		};
+		const onToggleMaximize = () => {
+			if (!isLearningLesson) return;
+			setCodeOpen(true);
+			setActiveCompanionTab("code");
+			setCodeMaximized((prev) => !prev);
+		};
+		const onTogglePlan = () => {
+			setPlanOpen((prev) => !prev);
+		};
+		const codeEv = kbdEventForChat("toggle-code-workspace");
+		const outlineEv = kbdEventForChat("toggle-lesson-outline");
+		const maxEv = kbdEventForChat("toggle-code-maximize");
+		const planEv = kbdEventForChat("toggle-plan-popup");
+		window.addEventListener(codeEv, onToggleCode);
+		window.addEventListener(outlineEv, onToggleOutline);
+		window.addEventListener(maxEv, onToggleMaximize);
+		window.addEventListener(planEv, onTogglePlan);
+		return () => {
+			window.removeEventListener(codeEv, onToggleCode);
+			window.removeEventListener(outlineEv, onToggleOutline);
+			window.removeEventListener(maxEv, onToggleMaximize);
+			window.removeEventListener(planEv, onTogglePlan);
+		};
+	}, [isLearningLesson, lessonSession]);
+	const lessonLayout = useMemo(
+		() =>
+			computeLessonWorkspaceLayout({
+				frameWidth,
+				codeOpen: isLearningLesson && codeOpen,
+				codeMaximized,
+				preferredCodeWidth,
+				sideDocked: sideThread.state?.mode === "panel",
+				sidePanelWidth,
+				lessonDrawerOpen: isLearningLesson && !!lessonSession && lessonDrawerOpen,
+				activeCompanionTab,
+			}),
+		[
+			frameWidth,
+			isLearningLesson,
+			codeOpen,
+			codeMaximized,
+			preferredCodeWidth,
+			sideThread.state?.mode,
+			sidePanelWidth,
+			lessonSession,
+			lessonDrawerOpen,
+			activeCompanionTab,
+		],
+	);
 	const [exerciseSubmissionStatus, setExerciseSubmissionStatus] = useState<ExerciseSubmissionStatus | null>(null);
 	const submitExercise = useCallback(async (text: string, retry: boolean, accepted: () => void, settled: () => void) => {
 		if (retry) {
@@ -1850,8 +1955,44 @@ export function Chat({
 					);
 				case "step-start":
 					return rendered(null, teach === pi ? "teach" : entries?.get(pi) ? "side-entry" : "step");
-				case "tool-coding_exercise":
-					return rendered(<div key={pi} className="my-3 rounded border p-3 text-sm">{part.state === "input-streaming" ? "Preparing and validating a coding exercise…" : <button type="button" className="underline" onClick={() => setCodeOpen(true)}>Open coding exercise</button>}</div>);
+				case "tool-coding_exercise": {
+					const input = part.input as { title?: string; language?: string; taskId?: string } | undefined;
+					const failed = part.state === "output-error";
+					const streaming = part.state === "input-streaming";
+					const lang = input?.language
+						? { java: "Java", go: "Go", python: "Python", javascript: "JavaScript", typescript: "TypeScript" }[input.language] ?? input.language
+						: undefined;
+					return rendered(
+						<div key={pi} className="my-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/50 px-3.5 py-2.5 font-ui text-xs">
+							<div className="flex min-w-0 items-center gap-2">
+								<CodeIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+								<span className="truncate font-medium text-foreground">
+									{streaming
+										? "Preparing and validating coding exercise…"
+										: input?.title ?? "Coding exercise"}
+								</span>
+								{lang && (
+									<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+										{lang}
+									</span>
+								)}
+								{failed && <span className="text-warning">Setup needed</span>}
+							</div>
+							{streaming ? (
+								<BrailleSpinner label="Validating exercise" />
+							) : (
+								<Button
+									type="button"
+									size="xs"
+									variant="outline"
+									onClick={() => openCodeWorkspace(true)}
+								>
+									Open in workspace
+								</Button>
+							)}
+						</div>,
+					);
+				}
 				case "tool-lesson_update":
 					if (part !== outlinePart || !lessonSession) return rendered(null, "plain-tool");
 					return rendered(<div key={pi} className="my-3">
@@ -1924,9 +2065,17 @@ export function Chat({
 		    dock overlays the column bottom (outside the scroller); a spacer in
 		    the transcript reserves its height. data-session-surface scopes the
 		    session's reading rules (keep inline code/math whole when they fit, globals.css). */}
-		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="flex h-dvh min-w-0">
-			{isLearningLesson && lessonSession && <LessonNavigation session={lessonSession} onOpen={() => setPlanOpen(true)} />}
-			<div className="flex min-w-0 flex-1 flex-col">
+		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="relative flex h-dvh min-w-0 overflow-hidden">
+			{isLearningLesson && lessonSession && (
+				<LessonNavigation
+					session={lessonSession}
+					mode={lessonLayout.lessonDrawerMode}
+					width={lessonLayout.lessonDrawerWidth}
+					onOpenPlan={() => setPlanOpen(true)}
+					onClose={() => setLessonDrawerOpen(false)}
+				/>
+			)}
+			<div className={cn("flex min-w-0 flex-1 flex-col", !lessonLayout.showChatPane && "hidden")}>
 				{isLearningLesson && <div className={exerciseSubmissionStatus ? "flex items-center gap-3 border-b px-4 py-2 text-xs" : undefined}>
 					<span role="status">{exerciseSubmissionStatus?.text}</span>
 					{exerciseSubmissionStatus?.retry && <button type="button" className="underline" onClick={exerciseSubmissionStatus.retry}>Retry sending</button>}
@@ -2000,28 +2149,50 @@ export function Chat({
 								setRenaming(true);
 							}}
 							data-plugin-chrome-title
-							className="lh-no-drag -mx-1.5 min-w-4 shrink cursor-text truncate rounded-md px-1.5 text-left font-title text-3xl tracking-tight transition-colors hover:bg-accent"
+							className={cn(
+								"lh-no-drag -mx-1.5 min-w-[6ch] shrink cursor-text truncate rounded-md px-1.5 text-left font-title tracking-tight transition-colors hover:bg-accent",
+								lessonLayout.compactHeader ? "text-xl" : "text-2xl xl:text-3xl",
+							)}
 						>
 							{titleText}
 							</button>
 						</Hint>
 							{/* flex-1 spacer: keeps the chips at the right edge AND stays a
 							    drag surface (no carve-out) — the freed bar is grippable. */}
-							<div className="min-w-4 flex-1" aria-hidden="true" />
+							<div className="min-w-2 flex-1" aria-hidden="true" />
 					</>
 					)}
+					{isLearningLesson && lessonSession && !renaming && (
+						<Hint label={lessonDrawerOpen ? "Close lesson map" : "Lesson map and objectives"} action="toggle-lesson-outline" side="bottom">
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								aria-expanded={lessonDrawerOpen}
+								aria-label="Lesson map"
+								onClick={() => setLessonDrawerOpen((open) => !open)}
+								className={cn(
+									"lh-no-drag shrink-0 text-xs",
+									lessonDrawerOpen ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								<ListTreeIcon className="size-3.5" aria-hidden="true" />
+								{!lessonLayout.compactHeader && <span className="hidden xl:inline">Outline</span>}
+							</Button>
+						</Hint>
+					)}
 					{canAskSideQuestion && !renaming && <Hint label="Side questions" action="toggle-question-thread" side="bottom">
-						<Button type="button" size="sm" variant="ghost" className="lh-no-drag text-xs text-muted-foreground"
+						<Button type="button" size="sm" variant="ghost" className="lh-no-drag shrink-0 text-xs text-muted-foreground hover:text-foreground"
 							data-testid="side-question-toggle" aria-label="Side questions" onClick={toggleQuestionThread}>
 							<MessageCircleQuestionIcon aria-hidden="true" />
-							<span className="hidden lg:inline">Side questions</span>
+							{!lessonLayout.compactHeader && <span className="hidden lg:inline">Side questions</span>}
 						</Button>
 					</Hint>}
 					{/* The plan chip (owner, plan-placement round): session-level
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
 					{planTree && (
-						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} action="toggle-plan-popup" side="bottom">
 							<button
 								type="button"
 								data-testid="plan-chip"
@@ -2038,11 +2209,30 @@ export function Chat({
 								)}
 							>
 								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-								Plan
+								{!lessonLayout.compactHeader && <span>Plan</span>}
 							</button>
 						</Hint>
 					)}
-					{isLearningLesson && <button type="button" aria-expanded={codeOpen} aria-controls={codeOpen ? "exercise-workspace" : undefined} onClick={() => setCodeOpen((open) => !open)} className="lh-no-drag rounded border px-2 py-1 text-xs">Code workspace</button>}
+					{isLearningLesson && !renaming && (
+						<Hint label={codeOpen ? "Close code workspace" : "Open code workspace"} action="toggle-code-workspace" side="bottom">
+							<Button
+								type="button"
+								size="sm"
+								variant={codeOpen ? "secondary" : "ghost"}
+								aria-expanded={codeOpen}
+								aria-controls={codeOpen ? "exercise-workspace" : undefined}
+								aria-label="Code workspace"
+								onClick={() => openCodeWorkspace(!codeOpen)}
+								className={cn(
+									"lh-no-drag shrink-0 text-xs",
+									codeOpen ? "border border-border bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								<CodeIcon className="size-3.5" aria-hidden="true" />
+								{!lessonLayout.compactHeader && <span>Code</span>}
+							</Button>
+						</Hint>
+					)}
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
 					    flight, vanishes when the graph is off. Click → the exact
@@ -2169,38 +2359,30 @@ export function Chat({
 									teachStepIndex(m.parts) === -1 ? (
 										<PhaseDivider key={`teach-${m.id || `m-${mi}`}`} phase="teach" />
 									) : null}
-									{m.role === "user" ? (
-										/* THE DOCUMENT ROW (owner round, 2026-10-05): no right-aligned
-										    bubble — the transcript reads as a document. User text is a
-										    full-width quote block: muted "You" label, muted rail,
-										    FULL-opacity text (learner words are content, not whisper).
-										    Distinguished from user thinking at a glance: thinking is
-										    collapsed + 50% italic; this is upright and present.
-										    User text renders plain — the model's LaTeX pipeline is not
-										    applied to learner-authored text ($ stays $, no surprises).
-										    Rendered WITHOUT the Message wrapper — that is the bubble. */
+									{m.role === "user" ? (() => {
+										const rawText = m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+										const parsedSubmission = isLearningLesson ? parseExerciseSubmission(rawText) : null;
+										if (parsedSubmission) {
+											return (
+												<div data-testid="user-message" data-learner-passage="" data-transcript-row="" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
+													<ExerciseSubmissionCard parsed={parsedSubmission} />
+												</div>
+											);
+										}
+										return (
 											<div
-										data-testid="user-message" data-learner-passage="" data-transcript-row=""
-										data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
-										/* THE DOCUMENT, ALL-IN (owner rounds two+three, 2026-10-07):
-										    no chat side — the user message is a full-width card-color
-										    BAND, the IDENTICAL geometry as the thinking rows: 5px band
-										    padding, the left gap matches it, the rail fills the 3ch
-										    inset (the band is the authorship mark against the agent's
-										    transparent prose). The "You" label stays — one register
-										    with the thinking labels. */
-										className="my-2 w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-card py-1 pl-[14px] pr-4 font-ui text-xs"
-									>
-												{/* The rail GROUPS (owner round 4, 2026-10-05): the YOU heading
-												    sits INSIDE the rail, same mono-xs register and same 1ch
-												    rail as the thinking rows — one quote geometry. */}
-												<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+												data-testid="user-message" data-learner-passage="" data-transcript-row=""
+												data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
+												className="my-2 w-full rounded-lg bg-card/80 px-4 py-2.5 font-ui text-xs"
+											>
+												<div className="mb-0.5 font-medium uppercase tracking-wide text-muted-foreground">You</div>
 												<div className="lh-prose whitespace-pre-wrap text-foreground">
-													<PathText text={m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")} />
+													<PathText text={rawText} />
 												</div>
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
 											</div>
-									) : (
+										);
+									})() : (
 									<Message from="assistant" className="max-w-full" data-transcript-row="" data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}>
 									<MessageContent className="w-full">
 											{renderAssistantParts(m, mi)}
@@ -2446,11 +2628,85 @@ export function Chat({
 				<AbortTurnDialog mode={abortAsk} onClose={closeAbortAsk} onConfirm={confirmAbort} busy={busy} />
 				</div>
 			</div>
-			{isLearningLesson && <ExerciseWorkspace key={chatId} lessonId={chatId} open={codeOpen} onOpen={setCodeOpen} revision={lessonSession?.revision} busy={busy || compacting} onClose={() => setCodeOpen(false)} onSubmit={submitExercise} onSubmissionStatus={setExerciseSubmissionStatus} />}
+			{isLearningLesson && codeOpen && lessonLayout.codeMode === "split" && lessonLayout.showCodePane && (
+				<SplitHandle
+					orientation="vertical"
+					invert
+					label="Resize code workspace"
+					value={lessonLayout.codeWidth}
+					min={lessonLayout.codeMinWidth}
+					max={lessonLayout.codeMaxWidth}
+					onResize={(next) => {
+						setPreferredCodeWidth(next);
+						writeStoredCodeWidth(next);
+					}}
+					onReset={() => {
+						setPreferredCodeWidth(DEFAULT_CODE_WIDTH);
+						writeStoredCodeWidth(DEFAULT_CODE_WIDTH);
+					}}
+				/>
+			)}
+			{isLearningLesson && (
+				<div
+					className={cn(
+						"flex h-dvh min-w-0 flex-col",
+						!codeOpen || !lessonLayout.showCodePane
+							? "hidden"
+							: lessonLayout.codeMode === "split"
+								? "shrink-0"
+								: "flex-1",
+					)}
+					style={
+						codeOpen && lessonLayout.showCodePane && lessonLayout.codeMode === "split"
+							? { width: `${lessonLayout.codeWidth}px` }
+							: undefined
+					}
+				>
+					<ExerciseWorkspace
+						key={chatId}
+						lessonId={chatId}
+						open={codeOpen}
+						onOpen={openCodeWorkspace}
+						revision={lessonSession?.revision}
+						busy={busy || compacting}
+						onClose={() => openCodeWorkspace(false)}
+						onSubmit={submitExercise}
+						onSubmissionStatus={setExerciseSubmissionStatus}
+						layoutMode={lessonLayout.codeMode}
+						maximized={codeMaximized}
+						onToggleMaximize={() => setCodeMaximized((value) => !value)}
+						companionTabs={
+							lessonLayout.companionMode === "tabbed"
+								? { active: activeCompanionTab, onSelect: setActiveCompanionTab }
+								: undefined
+						}
+					/>
+				</div>
+			)}
 			<RightPanelRegion regionRef={rightPanelRef} onNativeClose={closeSideThread} onNativeFloat={floatSideThread} nativeTarget={surfaceTarget}
+				suppressed={isLearningLesson && codeOpen && !lessonLayout.showSidePane}
 				nativeThread={sideThread.state?.mode === "panel" ? { threadId: sideThread.state.threadId, segmentId: sideThread.state.segmentId } : undefined}
 				nativeRestored={sideThread.state?.restored} native={sideThread.state?.mode === "panel" && (
 				<SideThreadPanel>
+					{isLearningLesson && codeOpen && lessonLayout.companionMode === "tabbed" && (
+						<div className="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pb-2">
+							<SegmentedTabs
+								label="Companion panel"
+								size="xs"
+								value={activeCompanionTab}
+								onChange={setActiveCompanionTab}
+								options={[
+									{ value: "code", label: "Code" },
+									{ value: "side", label: "Side question" },
+								]}
+							/>
+							{(lessonLayout.codeMode === "sheet" || lessonLayout.codeMode === "maximized") && (
+								<Button type="button" size="xs" variant="ghost" onClick={() => openCodeWorkspace(false)}>
+									Back to chat
+								</Button>
+							)}
+						</div>
+					)}
 					<SideThreadBody
 						key={sideThread.state.threadId}
 						state={sideThread.state}

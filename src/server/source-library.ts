@@ -14,7 +14,12 @@ import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { refreshConnectionCatalog, validateChatSettings } from "./model-catalog.ts";
 import { createLessonSession } from "../core/learning-session.ts";
 import { learningWorkspace } from "./learning-workspace.ts";
-import type { LessonMaterial } from "../core/source-library.ts";
+import {
+	deriveRoadmapLessonProgress,
+	type LessonMaterial,
+	type RoadmapLessonProgress,
+	type SourceGoalSnapshot,
+} from "../core/source-library.ts";
 
 const filename = path.join(PATHS.data, "source-library.sqlite");
 let instance: SourceLibraryStore | undefined;
@@ -26,15 +31,30 @@ function linkedLessonChat(chatId: string | undefined) {
 	const chat = chatId ? stores.chatStore.getChat(chatId) : null;
 	return chat && learningWorkspace().get(chat.id) ? chat : null;
 }
-function sourceGoals(store: SourceLibraryStore) {
-	return store.list().map(goal => {
+function sourceGoals(store: SourceLibraryStore): SourceGoalSnapshot[] {
+	return store.list().map((goal) => {
 		const linkedLessons: [string, string][] = [];
 		const restartLessonIds: string[] = [];
 		for (const [lessonId, chatId] of Object.entries(goal.lessonIds)) {
 			if (linkedLessonChat(chatId)) linkedLessons.push([lessonId, chatId]);
 			else restartLessonIds.push(lessonId);
 		}
-		return { ...goal, lessonIds: Object.fromEntries(linkedLessons), restartLessonIds };
+		const lessonProgress: Record<string, RoadmapLessonProgress> = {};
+		if (goal.roadmap) {
+			for (const lesson of goal.roadmap.lessons) {
+				const hadPreviousLink = Object.hasOwn(goal.lessonIds, lesson.id);
+				const rawChatId = hadPreviousLink ? goal.lessonIds[lesson.id] : undefined;
+				const chat = linkedLessonChat(rawChatId);
+				const session = chat ? learningWorkspace().get(chat.id) ?? null : null;
+				lessonProgress[lesson.id] = deriveRoadmapLessonProgress(lesson, session, chat?.id, hadPreviousLink);
+			}
+		}
+		return {
+			...goal,
+			lessonIds: Object.fromEntries(linkedLessons),
+			restartLessonIds,
+			lessonProgress,
+		};
 	});
 }
 export function sourceLibrarySnapshot() {
@@ -44,6 +64,10 @@ export function sourceLibrarySnapshot() {
 }
 const actionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("create"), title: z.string().trim().min(1).max(2000) }),
+	z.object({ action: z.literal("rename"), id: z.string(), revision: z.number().int(), title: z.string().trim().min(1).max(2000) }),
+	z.object({ action: z.literal("delete"), id: z.string(), revision: z.number().int() }),
+	z.object({ action: z.literal("duplicate"), id: z.string(), revision: z.number().int().optional() }),
+	z.object({ action: z.literal("meta"), id: z.string(), revision: z.number().int(), pinned: z.boolean().optional(), archived: z.boolean().optional() }),
 	z.object({ action: z.literal("add"), id: z.string(), revision: z.number().int(), name: z.string().max(500).optional(), text: z.string().max(1000000).optional(), url: z.string().url().optional() }),
 	z.object({ action: z.literal("remove"), id: z.string(), revision: z.number().int(), sourceId: z.string() }),
 	z.object({ action: z.literal("generate"), id: z.string(), revision: z.number().int() }),
@@ -59,8 +83,29 @@ export async function sourceLibraryAction(request: Request) {
 		} else raw = await request.json();
 		const input = actionSchema.parse(raw); const store = library();
 		if (input.action === "create") { const goal = store.create(input.title); return Response.json({ goals: sourceGoals(store), selected: goal.id }); }
+		if (input.action === "duplicate") {
+			const existing = store.get(input.id);
+			if (input.revision !== undefined && existing.revision !== input.revision) throw new Error("Goal changed. Reload before trying again.");
+			const copy = store.duplicate(input.id);
+			return Response.json({ goals: sourceGoals(store), selected: copy.id });
+		}
 		let goal = store.get(input.id);
 		if (goal.revision !== input.revision) throw new Error("Goal changed. Reload before trying again.");
+		if (input.action === "rename") {
+			if (goal.status === "generating") throw new Error("Wait for roadmap generation to finish.");
+			store.rename(goal.id, input.title, goal.revision);
+			return sourceLibrarySnapshot();
+		}
+		if (input.action === "meta") {
+			if (goal.status === "generating") throw new Error("Wait for roadmap generation to finish.");
+			store.updateMeta(goal.id, { pinned: input.pinned, archived: input.archived }, goal.revision);
+			return sourceLibrarySnapshot();
+		}
+		if (input.action === "delete") {
+			if (goal.status === "generating") throw new Error("Wait for roadmap generation to finish.");
+			store.delete(goal.id, goal.revision);
+			return sourceLibrarySnapshot();
+		}
 		if (input.action === "start") {
 			if (!goal.lockedAt || !goal.roadmap) throw new Error("Lock the sources and roadmap before starting a lesson.");
 			const item = goal.roadmap.lessons.find((lesson) => lesson.id === input.lessonId); if (!item) throw new Error("Roadmap lesson not found");

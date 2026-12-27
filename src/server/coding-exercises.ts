@@ -110,6 +110,7 @@ export async function executeExerciseCases(
 	signal: AbortSignal,
 	update: (run: ExerciseRun) => void,
 ) {
+	const suiteStartedAt = Date.now();
 	const cases = exercise.tests.filter((test) => run.purpose === "submission" || !test.hidden);
 	const submission = run.purpose === "submission";
 	const results: NonNullable<ExerciseRun["results"]> = [];
@@ -136,7 +137,11 @@ export async function executeExerciseCases(
 			actual: result.stdout,
 			passed: result.status === "passed" && exerciseOutputMatches(result.stdout, test.expected),
 			stderr: result.stderr,
+			durationMs: result.executeDurationMs ?? result.durationMs,
 		});
+		if (result.compileDurationMs !== undefined && run.compileDurationMs === undefined) {
+			run.compileDurationMs = result.compileDurationMs;
+		}
 		run.exitCode = result.exitCode;
 		if (
 			["cancelled", "timeout", "unavailable"].includes(result.status) ||
@@ -149,6 +154,7 @@ export async function executeExerciseCases(
 		if (!test.hidden) run.results = [...run.results!, results.at(-1)!];
 		update({ ...run });
 	}
+	run.durationMs = Math.max(0, Date.now() - suiteStartedAt);
 	if (run.status === "running")
 		run.status = results.length === cases.length && results.every((result) => result.passed) ? "passed" : "failed";
 	if (submission && run.status !== "unavailable" && run.status !== "cancelled") {

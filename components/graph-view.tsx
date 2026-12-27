@@ -72,7 +72,7 @@ import { PluginGraphActions } from "@/components/plugin-chrome";
 import { SettingsSlider as SettingSlider, ThinSelect } from "@/components/settings/controls";
 import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
-import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
+import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, inferenceDepths, isTypingSurface, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
@@ -216,6 +216,463 @@ export function seedMissingNodePositions(
 		});
 	});
 	return positions;
+}
+
+export type KnowledgeGraphLayout = "organic" | "clusters" | "radial" | "hierarchy" | "grid";
+
+export const KNOWLEDGE_GRAPH_LAYOUT_OPTIONS: readonly { value: KnowledgeGraphLayout; label: string }[] = [
+	{ value: "organic", label: "Organic" },
+	{ value: "clusters", label: "Clusters" },
+	{ value: "radial", label: "Radial" },
+	{ value: "hierarchy", label: "Hierarchy" },
+	{ value: "grid", label: "Grid" },
+];
+
+type LayoutSnapshotInput = Pick<
+	GraphSnapshot,
+	"nodes" | "edges" | "logicalEdges" | "impLinks" | "clusters" | "nodeSessions" | "positions"
+>;
+
+function computeOrganicPositions(
+	snapshot: Pick<GraphSnapshot, "nodes" | "edges" | "positions">,
+): Map<string, { x: number; y: number }> {
+	const ledger = snapshot.positions;
+	if (ledger) {
+		const positions = new Map<string, { x: number; y: number }>();
+		for (const node of snapshot.nodes) {
+			const p = ledger[node.id];
+			if (p) positions.set(node.id, { x: p.x, y: p.y });
+		}
+		if (positions.size > 0) {
+			return seedMissingNodePositions(snapshot.nodes, positions);
+		}
+	}
+	return incrementalLayout(snapshot.nodes, snapshot.edges, new Map());
+}
+
+function centerPositionMap(positions: Map<string, { x: number; y: number }>): void {
+	if (positions.size === 0) return;
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const p of positions.values()) {
+		if (p.x < minX) minX = p.x;
+		if (p.y < minY) minY = p.y;
+		if (p.x > maxX) maxX = p.x;
+		if (p.y > maxY) maxY = p.y;
+	}
+	const cx = (minX + maxX) / 2;
+	const cy = (minY + maxY) / 2;
+	for (const p of positions.values()) {
+		p.x -= cx;
+		p.y -= cy;
+	}
+}
+
+function placeImpLinksAndSeed(
+	snapshot: Pick<GraphSnapshot, "nodes" | "impLinks">,
+	positions: Map<string, { x: number; y: number }>,
+): Map<string, { x: number; y: number }> {
+	for (const link of snapshot.impLinks) {
+		const premPts = link.premises
+			.map((id) => positions.get(id))
+			.filter((p): p is { x: number; y: number } => p !== undefined);
+		const concPt = positions.get(link.conclusion);
+		if (premPts.length > 0 && concPt) {
+			let sx = 0;
+			let sy = 0;
+			for (const p of premPts) {
+				sx += p.x;
+				sy += p.y;
+			}
+			const px = sx / premPts.length;
+			const py = sy / premPts.length;
+			positions.set(link.id, {
+				x: px * 0.55 + concPt.x * 0.45,
+				y: py * 0.55 + concPt.y * 0.45,
+			});
+		} else if (concPt) {
+			positions.set(link.id, { x: concPt.x, y: concPt.y });
+		} else if (premPts.length > 0) {
+			positions.set(link.id, { x: premPts[0]!.x, y: premPts[0]!.y });
+		}
+	}
+	return seedMissingNodePositions(snapshot.nodes, positions);
+}
+
+/**
+ * Pure layout calculator for the main Knowledge Graph preset switcher.
+ * Coordinates use the renderer's canonical world units (nodeSize=2,
+ * labelSize=3, linkDistance=40) so labels, arrows, and cluster regions
+ * stay balanced across every preset.
+ */
+export function computeKnowledgeGraphLayout(
+	snapshot: LayoutSnapshotInput,
+	preset: KnowledgeGraphLayout,
+	organicPositions?: ReadonlyMap<string, { x: number; y: number }> | null,
+): Map<string, { x: number; y: number }> {
+	if (snapshot.nodes.length === 0) return new Map();
+
+	if (preset === "organic") {
+		if (organicPositions && organicPositions.size > 0) {
+			const copy = new Map<string, { x: number; y: number }>();
+			for (const [id, pos] of organicPositions) {
+				copy.set(id, { x: pos.x, y: pos.y });
+			}
+			return seedMissingNodePositions(snapshot.nodes, copy);
+		}
+		return computeOrganicPositions(snapshot);
+	}
+
+	const impIds = new Set(snapshot.impLinks.map((link) => link.id));
+	const isImp = (id: string) => impIds.has(id) || id.startsWith("arg_");
+	const propNodes = snapshot.nodes.filter((n) => !isImp(n.id));
+	if (propNodes.length === 0) return computeOrganicPositions(snapshot);
+
+	const propSet = new Set(propNodes.map((n) => n.id));
+	const nodeById = new Map(propNodes.map((n) => [n.id, n]));
+	const rawEdges = snapshot.logicalEdges.length > 0 ? snapshot.logicalEdges : snapshot.edges;
+	const edges = rawEdges.filter((e) => e.from !== e.to && propSet.has(e.from) && propSet.has(e.to));
+
+	const adj = new Map<string, Set<string>>();
+	const inAdj = new Map<string, Set<string>>();
+	const outAdj = new Map<string, Set<string>>();
+	for (const n of propNodes) {
+		adj.set(n.id, new Set());
+		inAdj.set(n.id, new Set());
+		outAdj.set(n.id, new Set());
+	}
+	for (const e of edges) {
+		adj.get(e.from)!.add(e.to);
+		adj.get(e.to)!.add(e.from);
+		outAdj.get(e.from)!.add(e.to);
+		inAdj.get(e.to)!.add(e.from);
+	}
+
+	const degreeOf = (id: string) => adj.get(id)?.size ?? 0;
+	const compareNodesByDegree = (a: GraphNode, b: GraphNode) =>
+		degreeOf(b.id) - degreeOf(a.id) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+	// Primary group key: rendered cluster → primary session/source → undefined.
+	const clusterKeyByNode = new Map<string, string>();
+	for (const cluster of snapshot.clusters) {
+		for (const memberId of cluster.members) {
+			if (propSet.has(memberId) && !clusterKeyByNode.has(memberId)) {
+				clusterKeyByNode.set(memberId, `cluster:${cluster.id}`);
+			}
+		}
+	}
+	for (const n of propNodes) {
+		if (clusterKeyByNode.has(n.id)) continue;
+		const sessionId = snapshot.nodeSessions[n.id]?.[0];
+		if (sessionId) clusterKeyByNode.set(n.id, `session:${sessionId}`);
+	}
+
+	const positions = new Map<string, { x: number; y: number }>();
+
+	if (preset === "clusters") {
+		const groupsMap = new Map<string, GraphNode[]>();
+		const ungrouped: GraphNode[] = [];
+		for (const n of propNodes) {
+			const key = clusterKeyByNode.get(n.id);
+			if (key) {
+				const list = groupsMap.get(key) ?? [];
+				list.push(n);
+				groupsMap.set(key, list);
+			} else {
+				ungrouped.push(n);
+			}
+		}
+		// Group unclustered nodes by connected component so related ideas stay together.
+		const ungroupedSet = new Set(ungrouped.map((n) => n.id));
+		const visited = new Set<string>();
+		let compIdx = 0;
+		for (const start of [...ungrouped].sort(compareNodesByDegree)) {
+			if (visited.has(start.id)) continue;
+			const comp: GraphNode[] = [];
+			const queue = [start.id];
+			visited.add(start.id);
+			while (queue.length > 0) {
+				const cur = queue.shift()!;
+				const node = nodeById.get(cur);
+				if (node) comp.push(node);
+				for (const nb of adj.get(cur) ?? []) {
+					if (ungroupedSet.has(nb) && !visited.has(nb)) {
+						visited.add(nb);
+						queue.push(nb);
+					}
+				}
+			}
+			groupsMap.set(`comp:${compIdx++}`, comp);
+		}
+
+		const groups = [...groupsMap.entries()]
+			.map(([key, members]) => ({ key, members: [...members].sort(compareNodesByDegree) }))
+			.sort((a, b) => b.members.length - a.members.length || a.key.localeCompare(b.key));
+
+		// Lay out each group as a compact radial sub-cluster around its own (0, 0).
+		const subClusters = groups.map(({ members }) => {
+			const local = new Map<string, { x: number; y: number }>();
+			let outerRadius = 24;
+			if (members.length === 1) {
+				local.set(members[0]!.id, { x: 0, y: 0 });
+				outerRadius = 26;
+			} else if (members.length <= 3) {
+				const r = 30;
+				members.forEach((n, idx) => {
+					const angle = (idx / members.length) * Math.PI * 2 - Math.PI / 2;
+					local.set(n.id, { x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+				});
+				outerRadius = r + 24;
+			} else {
+				local.set(members[0]!.id, { x: 0, y: 0 });
+				let cursor = 1;
+				let ringIdx = 1;
+				let radius = 48;
+				while (cursor < members.length) {
+					const capacity = Math.max(6, Math.floor((2 * Math.PI * radius) / 48));
+					const slice = members.slice(cursor, cursor + capacity);
+					const ringR = Math.max(radius, (slice.length * 46) / (2 * Math.PI));
+					const phase = (ringIdx % 2) * (Math.PI / Math.max(slice.length, 1));
+					slice.forEach((n, idx) => {
+						const angle = (idx / slice.length) * Math.PI * 2 - Math.PI / 2 + phase;
+						local.set(n.id, { x: Math.cos(angle) * ringR, y: Math.sin(angle) * ringR });
+					});
+					outerRadius = ringR + 26;
+					cursor += slice.length;
+					radius = ringR + 50;
+					ringIdx++;
+				}
+			}
+			return { local, outerRadius };
+		});
+
+		const cols = Math.max(1, Math.ceil(Math.sqrt(subClusters.length * 1.25)));
+		const rows = Math.ceil(subClusters.length / cols);
+		const colRadius = new Array<number>(cols).fill(0);
+		const rowRadius = new Array<number>(rows).fill(0);
+		subClusters.forEach((sc, idx) => {
+			const c = idx % cols;
+			const r = Math.floor(idx / cols);
+			colRadius[c] = Math.max(colRadius[c]!, sc.outerRadius);
+			rowRadius[r] = Math.max(rowRadius[r]!, sc.outerRadius);
+		});
+
+		const CLUSTER_GAP = 88;
+		const colCenter: number[] = [];
+		let accX = 0;
+		for (let c = 0; c < cols; c++) {
+			accX += colRadius[c]!;
+			colCenter.push(accX);
+			accX += colRadius[c]! + CLUSTER_GAP;
+		}
+		const rowCenter: number[] = [];
+		let accY = 0;
+		for (let r = 0; r < rows; r++) {
+			accY += rowRadius[r]!;
+			rowCenter.push(accY);
+			accY += rowRadius[r]! + CLUSTER_GAP;
+		}
+
+		subClusters.forEach((sc, idx) => {
+			const cx = colCenter[idx % cols]!;
+			const cy = rowCenter[Math.floor(idx / cols)]!;
+			for (const [id, pt] of sc.local) {
+				positions.set(id, { x: cx + pt.x, y: cy + pt.y });
+			}
+		});
+		centerPositionMap(positions);
+		return placeImpLinksAndSeed(snapshot, positions);
+	}
+
+	if (preset === "radial") {
+		const connected = propNodes.filter((n) => degreeOf(n.id) > 0).sort(compareNodesByDegree);
+		const isolated = propNodes.filter((n) => degreeOf(n.id) === 0).sort(compareNodesByDegree);
+
+		const tiers: GraphNode[][] = [];
+		const parentOf = new Map<string, string>();
+		const visited = new Set<string>();
+		let isFirstComponent = true;
+
+		for (const seed of connected) {
+			if (visited.has(seed.id)) continue;
+			const baseTier = isFirstComponent ? 0 : 1;
+			isFirstComponent = false;
+			visited.add(seed.id);
+			const queue: Array<{ node: GraphNode; tier: number }> = [{ node: seed, tier: baseTier }];
+			while (queue.length > 0) {
+				const { node, tier } = queue.shift()!;
+				while (tiers.length <= tier) tiers.push([]);
+				tiers[tier]!.push(node);
+				const neighbors = [...(adj.get(node.id) ?? [])]
+					.filter((nb) => !visited.has(nb))
+					.map((nb) => nodeById.get(nb)!)
+					.filter(Boolean)
+					.sort(compareNodesByDegree);
+				for (const nb of neighbors) {
+					visited.add(nb.id);
+					parentOf.set(nb.id, node.id);
+					queue.push({ node: nb, tier: tier + 1 });
+				}
+			}
+		}
+
+		const angleOf = new Map<string, number>();
+		let maxRadius = 0;
+		for (let t = 0; t < tiers.length; t++) {
+			const ring = tiers[t]!;
+			if (ring.length === 0) continue;
+			if (t === 0 && ring.length === 1) {
+				positions.set(ring[0]!.id, { x: 0, y: 0 });
+				angleOf.set(ring[0]!.id, -Math.PI / 2);
+				continue;
+			}
+			ring.sort((a, b) => {
+				const pa = parentOf.get(a.id);
+				const pb = parentOf.get(b.id);
+				const aa = pa ? (angleOf.get(pa) ?? 0) : 0;
+				const ab = pb ? (angleOf.get(pb) ?? 0) : 0;
+				return aa - ab || compareNodesByDegree(a, b);
+			});
+			const radius = Math.max(maxRadius + 70, (ring.length * 52) / (2 * Math.PI));
+			const phase = (t % 2) * (Math.PI / Math.max(ring.length, 1));
+			ring.forEach((n, idx) => {
+				const angle = (idx / ring.length) * Math.PI * 2 - Math.PI / 2 + phase;
+				positions.set(n.id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+				angleOf.set(n.id, angle);
+			});
+			maxRadius = radius;
+		}
+
+		if (isolated.length > 0) {
+			let cursor = 0;
+			let radius = maxRadius > 0 ? maxRadius + 96 : isolated.length === 1 ? 0 : Math.max(54, (isolated.length * 52) / (2 * Math.PI));
+			if (maxRadius === 0 && isolated.length === 1) {
+				positions.set(isolated[0]!.id, { x: 0, y: 0 });
+				cursor = 1;
+			}
+			while (cursor < isolated.length) {
+				const capacity = Math.max(8, Math.floor((2 * Math.PI * radius) / 52));
+				const slice = isolated.slice(cursor, cursor + capacity);
+				const ringR = Math.max(radius, (slice.length * 52) / (2 * Math.PI));
+				slice.forEach((n, idx) => {
+					const angle = (idx / slice.length) * Math.PI * 2 - Math.PI / 2;
+					positions.set(n.id, { x: Math.cos(angle) * ringR, y: Math.sin(angle) * ringR });
+				});
+				cursor += slice.length;
+				radius = ringR + 58;
+			}
+		}
+
+		centerPositionMap(positions);
+		return placeImpLinksAndSeed(snapshot, positions);
+	}
+
+	if (preset === "hierarchy") {
+		const connected = propNodes.filter((n) => degreeOf(n.id) > 0);
+		const isolated = propNodes.filter((n) => degreeOf(n.id) === 0).sort(compareNodesByDegree);
+
+		const COL_GAP = 116;
+		const ROW_GAP = 62;
+		let maxConnectedY = 0;
+		let connectedCenterX = 0;
+
+		if (connected.length > 0) {
+			const depths = inferenceDepths(connected, edges);
+			let maxDepth = 0;
+			for (const d of depths.values()) if (d > maxDepth) maxDepth = d;
+			const layers: GraphNode[][] = Array.from({ length: maxDepth + 1 }, () => []);
+			for (const n of connected) {
+				layers[depths.get(n.id) ?? 0]!.push(n);
+			}
+
+			const rowIndexOf = new Map<string, number>();
+			for (let d = 0; d < layers.length; d++) {
+				const layer = layers[d]!;
+				if (d === 0) {
+					layer.sort((a, b) => {
+						const outDiff = (outAdj.get(b.id)?.size ?? 0) - (outAdj.get(a.id)?.size ?? 0);
+						if (outDiff !== 0) return outDiff;
+						const ca = clusterKeyByNode.get(a.id) ?? "";
+						const cb = clusterKeyByNode.get(b.id) ?? "";
+						return ca.localeCompare(cb) || compareNodesByDegree(a, b);
+					});
+				} else {
+					const barycenter = (id: string): number => {
+						const preds = [...(inAdj.get(id) ?? [])]
+							.map((pid) => rowIndexOf.get(pid))
+							.filter((v): v is number => v !== undefined);
+						if (preds.length === 0) return Number.POSITIVE_INFINITY;
+						return preds.reduce((sum, v) => sum + v, 0) / preds.length;
+					};
+					layer.sort((a, b) => {
+						const ba = barycenter(a.id);
+						const bb = barycenter(b.id);
+						if (ba !== bb) return ba - bb;
+						const ca = clusterKeyByNode.get(a.id) ?? "";
+						const cb = clusterKeyByNode.get(b.id) ?? "";
+						return ca.localeCompare(cb) || compareNodesByDegree(a, b);
+					});
+				}
+				const x = d * COL_GAP;
+				layer.forEach((n, idx) => {
+					const y = (idx - (layer.length - 1) / 2) * ROW_GAP;
+					positions.set(n.id, { x, y });
+					rowIndexOf.set(n.id, idx);
+					if (y > maxConnectedY) maxConnectedY = y;
+				});
+			}
+			connectedCenterX = (maxDepth * COL_GAP) / 2;
+		}
+
+		if (isolated.length > 0) {
+			const isoCols = Math.max(1, Math.ceil(Math.sqrt(isolated.length * 2.2)));
+			const isoColGap = 76;
+			const isoRowGap = 58;
+			const startY = connected.length > 0 ? maxConnectedY + 96 : 0;
+			isolated.forEach((n, idx) => {
+				const row = Math.floor(idx / isoCols);
+				const col = idx % isoCols;
+				const rowCount = Math.min(isoCols, isolated.length - row * isoCols);
+				const rowWidth = (rowCount - 1) * isoColGap;
+				positions.set(n.id, {
+					x: connectedCenterX + col * isoColGap - rowWidth / 2,
+					y: startY + row * isoRowGap,
+				});
+			});
+		}
+
+		centerPositionMap(positions);
+		return placeImpLinksAndSeed(snapshot, positions);
+	}
+
+	// "grid": evenly spaced matrix grouped by cluster/session.
+	const groupBuckets = new Map<string, GraphNode[]>();
+	for (const n of propNodes) {
+		const key = clusterKeyByNode.get(n.id) ?? "__ungrouped__";
+		const list = groupBuckets.get(key) ?? [];
+		list.push(n);
+		groupBuckets.set(key, list);
+	}
+	const ordered = [...groupBuckets.entries()]
+		.sort((a, b) => {
+			if (a[0] === "__ungrouped__" && b[0] !== "__ungrouped__") return 1;
+			if (b[0] === "__ungrouped__" && a[0] !== "__ungrouped__") return -1;
+			return b[1].length - a[1].length || a[0].localeCompare(b[0]);
+		})
+		.flatMap(([, nodes]) => [...nodes].sort(compareNodesByDegree));
+
+	const cols = Math.max(1, Math.ceil(Math.sqrt(ordered.length * 1.35)));
+	const COL_SPACING = 78;
+	const ROW_SPACING = 62;
+	ordered.forEach((n, idx) => {
+		const col = idx % cols;
+		const row = Math.floor(idx / cols);
+		positions.set(n.id, { x: col * COL_SPACING, y: row * ROW_SPACING });
+	});
+	centerPositionMap(positions);
+	return placeImpLinksAndSeed(snapshot, positions);
 }
 
 // ---- Color helpers (canvas wants hex, not oklch) ---------------------------
@@ -806,6 +1263,8 @@ export function GraphChromeRow({
 	settings,
 	changeSettings,
 	onOpenChains,
+	layout = "organic",
+	onLayoutChange,
 }: {
 	isEmpty: boolean;
 	query: string;
@@ -821,6 +1280,8 @@ export function GraphChromeRow({
 	/** Opens the chain table overlay (the chains-overlay plan,
 	 *  2026-09-29). */
 	onOpenChains: () => void;
+	layout?: KnowledgeGraphLayout;
+	onLayoutChange?: (layout: KnowledgeGraphLayout) => void;
 }) {
 	return (
 		<>
@@ -865,6 +1326,20 @@ export function GraphChromeRow({
 						</button>
 					</Hint>
 				</div>
+			{!isEmpty && (
+				<Hint label="Graph layout" action="graph-layouts" side="bottom">
+					<div className="shrink-0 rounded-xl border bg-card/85 px-1 py-[3px] shadow-lg backdrop-blur">
+						<ThinSelect
+							ariaLabel="Graph layout"
+							testid="graph-layout-select"
+							value={layout}
+							options={KNOWLEDGE_GRAPH_LAYOUT_OPTIONS}
+							onChange={(next) => onLayoutChange?.(next)}
+							className="h-7 rounded-lg border-0 bg-transparent px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+						/>
+					</div>
+				</Hint>
+			)}
 			{/* Import notes — its own container (36px, header band); ALWAYS
 			    rendered (the empty-graph ruling above — the entry point). */}
 			<NotesImportControl importing={importing} onImportFiles={onImportFiles} />
@@ -1054,7 +1529,18 @@ export function GraphView({
 	// frozen layout out of the layout effect.
 	const rendererRef = useRef<GraphCanvasRenderer | null>(null);
 	const physicsRendererRef = useRef<GraphCanvasRenderer | null>(null);
+	const organicPosRef = useRef<Map<string, { x: number; y: number }> | null>(null);
 	const posRef = useRef<Map<string, { x: number; y: number }> | null>(null);
+	const [layoutPreset, setLayoutPreset] = useState<KnowledgeGraphLayout>("organic");
+	const [layoutApplyTick, setLayoutApplyTick] = useState(0);
+	const pendingFitRef = useRef(false);
+	const applyLayoutPreset = useCallback((nextPreset: KnowledgeGraphLayout) => {
+		pendingFitRef.current = true;
+		setSelected(null);
+		setCtxNode(null);
+		setLayoutPreset(nextPreset);
+		setLayoutApplyTick((tick) => tick + 1);
+	}, []);
 
 	// FOLDER FILTER (approved plan): view only. The shared organization's
 	// placements map sources to folders; a proposition shows when ANY of its
@@ -1298,46 +1784,62 @@ export function GraphView({
 	}, [ctxNode, interactions]);
 
 	// Layout (Option A): the positions ledger (written by the server's
-	// incremental settle after every merge) IS the layout — the renderer
-	// receives it as frozen data. The local one-shot forceAtlas2 pass runs
-	// ONLY as a fallback when the ledger is absent (a graph never merged
-	// through the pipeline, e.g. tests or a fresh install).
+	// incremental settle after every merge) IS the organic layout — the
+	// renderer receives it as frozen data. The local one-shot d3-force pass
+	// runs ONLY as a fallback when the ledger is absent.
 	useEffect(() => {
 		if (!snapshot || snapshot.nodes.length === 0) return;
-		// The ledger path: every positioned node uses its resting position;
-		// nodes the ledger doesn't know yet (raced mid-settle) fall through
-		// to seeded scatter below.
-		const ledger = snapshot.positions;
-		if (ledger) {
-			const positions = new Map<string, { x: number; y: number }>();
-			for (const node of snapshot.nodes) {
-				const p = ledger[node.id];
-				if (p) positions.set(node.id, { x: p.x, y: p.y });
-			}
-			if (positions.size > 0) {
-				// Hygiene (2026-09-23 fix wave): nodes the ledger doesn't know
-				// yet (raced mid-settle) get seeded ring positions instead of
-				// the old ?? 0 origin dump.
-				posRef.current = seedMissingNodePositions(snapshot.nodes, positions);
-				return () => {
-					posRef.current = null;
-				};
-			}
-		}
-		// Bootstrap fallback: the ledger is absent (fresh graph) — run
-		// the SAME engine the server settle uses (d3-force via
-		// incrementalLayout, seeded deterministic) and freeze the result.
-		// Deterministic for a given node set across remounts.
-		posRef.current = incrementalLayout(snapshot.nodes, snapshot.edges, new Map());
+		organicPosRef.current = computeOrganicPositions(snapshot);
+		return () => {
+			organicPosRef.current = null;
+		};
+	}, [snapshot]);
+
+	// Derive active layout coordinates from the selected preset.
+	useEffect(() => {
+		if (!snapshot || snapshot.nodes.length === 0) return;
+		const organic = organicPosRef.current ?? computeOrganicPositions(snapshot);
+		posRef.current = computeKnowledgeGraphLayout(snapshot, layoutPreset, organic);
 		return () => {
 			posRef.current = null;
 		};
-	}, [snapshot]);
+	}, [snapshot, layoutPreset, layoutApplyTick]);
 
 	// Construct the renderer once the canvas exists; destroy when it goes
 	// away (the empty-graph placeholder replaces it). The callbacks are
 	// created once and read through refs, so they never go stale.
 	const isEmpty = snapshot === null || snapshot.nodes.length === 0;
+
+	// Graph surface keyboard shortcuts: 1-5 switch layout presets, 0 fits to
+	// view, and / focuses the node search input.
+	useEffect(() => {
+		if (isEmpty || chainsOpen) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+			if (isTypingSurface(event)) return;
+			if (!isInteractionScopeEligible(containerRef.current, interactions)) return;
+
+			if (event.key === "/") {
+				event.preventDefault();
+				searchInputRef.current?.focus();
+				return;
+			}
+			if (event.key === "0") {
+				event.preventDefault();
+				rendererRef.current?.fit();
+				return;
+			}
+			if (event.key >= "1" && event.key <= "5") {
+				const preset = KNOWLEDGE_GRAPH_LAYOUT_OPTIONS[Number(event.key) - 1]?.value;
+				if (preset) {
+					event.preventDefault();
+					applyLayoutPreset(preset);
+				}
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [isEmpty, chainsOpen, interactions, applyLayoutPreset]);
 
 	useEffect(() => {
 		if (isEmpty) return;
@@ -1476,7 +1978,11 @@ export function GraphView({
 			// Match the app typography (Geist via the body's stack).
 			fontFamily: getComputedStyle(document.body).fontFamily,
 		});
-	}, [snapshot, isEmpty, resolvedMode, colors]);
+		if (pendingFitRef.current) {
+			pendingFitRef.current = false;
+			renderer.fit();
+		}
+	}, [snapshot, isEmpty, resolvedMode, colors, layoutPreset, layoutApplyTick]);
 
 	// Feed #2 — settings: just marks the frame dirty. No rebuild, no
 	// re-layout, no camera touch (the whole point of the new renderer).
@@ -1660,6 +2166,8 @@ export function GraphView({
 					settings={settings}
 					changeSettings={changeSettings}
 					onOpenChains={() => setChainsOpen(true)}
+					layout={layoutPreset}
+					onLayoutChange={applyLayoutPreset}
 				/>
 			</div>
 

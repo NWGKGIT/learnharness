@@ -6,7 +6,16 @@ export interface CodingExercise {
 	phase?: import("./learning-session.ts").LessonPhase; pendingSetup?: boolean; reference: string; tests: ExerciseCase[]; revealed: boolean;
 }
 export type PublicCodingExercise = Omit<CodingExercise, "reference">;
-export interface ExerciseCaseResult { id: string; label: string; stdin: string; expected: string; actual: string; passed: boolean; stderr: string }
+export interface ExerciseCaseResult {
+	id: string;
+	label: string;
+	stdin: string;
+	expected: string;
+	actual: string;
+	passed: boolean;
+	stderr: string;
+	durationMs?: number;
+}
 export interface ExerciseRun {
 	id: string;
 	lessonId: string;
@@ -19,6 +28,9 @@ export interface ExerciseRun {
 	stderr: string;
 	exitCode: number | null;
 	createdAt: string;
+	durationMs?: number;
+	compileDurationMs?: number;
+	executeDurationMs?: number;
 	exerciseId?: string;
 	previouslyRevealed?: boolean;
 	purpose?: "examples" | "submission";

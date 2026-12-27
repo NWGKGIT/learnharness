@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MenuShell } from "@/components/menu-shell";
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
@@ -98,13 +99,19 @@ export function SettingsMenuTrigger({
 		{...props}
 		disabled={disabled}
 		className={cn(
-			"flex h-7 items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors",
-			disabled || unavailable ? "cursor-not-allowed" : "hover:border-muted-foreground/50",
+			"group flex h-8 items-center gap-2 rounded-md border border-border/80 bg-card/50 px-2.5 font-ui text-xs text-foreground transition-colors",
+			disabled || unavailable
+				? "cursor-not-allowed opacity-55"
+				: "hover:border-foreground/30 hover:bg-accent/60 aria-expanded:border-foreground/35 aria-expanded:bg-accent/70",
 			className,
 		)}
 	>
-		<span className="min-w-0 flex-1 truncate">{value}</span>
-		<span aria-hidden className="text-muted-foreground">▾</span>
+		<span className="min-w-0 flex-1 truncate text-left">{value}</span>
+		<ChevronDownIcon
+			aria-hidden="true"
+			strokeWidth={1.85}
+			className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none group-aria-expanded:rotate-180"
+		/>
 	</button>;
 }
 

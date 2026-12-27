@@ -20,6 +20,7 @@ export function containerArguments(name: string, directory: string, image: strin
 
 /** All code is confined to the isolated exercise directory. No shell interpolation or host fallback. */
 export async function executeExercise(run: ExerciseRun, signal: AbortSignal, update: (run: ExerciseRun) => void): Promise<ExerciseRun> {
+	const startedAt = Date.now();
 	let directory: string | undefined;
 	try {
 		run.stage = "setup";
@@ -32,6 +33,7 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 			const command = stage === "compile" ? adapter.compile : adapter.run;
 			if (!command) continue;
 			if (signal.aborted) { run.status = "cancelled"; break; }
+			const stageStart = Date.now();
 			run.stage = stage; update({ ...run });
 			const name = `lh-exercise-${randomUUID()}`;
 			await new Promise<void>((resolve, reject) => {
@@ -65,6 +67,9 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 					cleanup.on("error", () => resolve()); cleanup.on("close", () => resolve());
 				});
 			});
+			const elapsed = Math.max(0, Date.now() - stageStart);
+			if (stage === "compile") run.compileDurationMs = elapsed;
+			else run.executeDurationMs = elapsed;
 			if (run.status !== "running") break;
 		}
 		if (run.status === "running") run.status = "passed";
@@ -72,7 +77,10 @@ export async function executeExercise(run: ExerciseRun, signal: AbortSignal, upd
 		run.status = signal.aborted ? "cancelled" : "unavailable";
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") run.stderr = "Docker is unavailable. Check Settings → Programming Languages.";
 		else run.stderr = error instanceof Error ? error.message : "Execution unavailable";
-	} finally { if (directory) await rm(directory, { recursive: true, force: true }); }
+	} finally {
+		run.durationMs = Math.max(0, Date.now() - startedAt);
+		if (directory) await rm(directory, { recursive: true, force: true });
+	}
 	update({ ...run });
 	return run;
 }

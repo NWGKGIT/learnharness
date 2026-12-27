@@ -17,7 +17,8 @@ test("outline controls give way to the current section and then disappear on com
 	assert.match(outline, /2 sections/);
 	assert.match(outline, /Start explanation/);
 	assert.doesNotMatch(outline, /Section 1 of|Review the graphical/);
-	assert.match(outline, /<details[^>]*>.*Guided.*<\/details>/);
+	assert.match(outline, /Guided/);
+	assert.doesNotMatch(outline, /<details/);
 	assert.match(render("explanation"), /Section 1 of 2/);
 	assert.doesNotMatch(render("explanation"), /Start explanation/);
 	assert.doesNotMatch(render("complete"), /<button|Section 1 of/);

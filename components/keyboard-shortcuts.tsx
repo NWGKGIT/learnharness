@@ -158,6 +158,33 @@ export function KeyboardShortcuts() {
 				case "jump-graph":
 					handlersRef.current.router.push("/");
 					break;
+				case "go-sources":
+					e.preventDefault();
+					handlersRef.current.router.push("/sources");
+					break;
+				case "go-notes":
+					e.preventDefault();
+					handlersRef.current.router.push("/notes");
+					break;
+				case "go-learn":
+					e.preventDefault();
+					handlersRef.current.router.push("/learn");
+					break;
+				case "go-grill":
+					e.preventDefault();
+					handlersRef.current.router.push("/grill");
+					break;
+				case "go-practice":
+					e.preventDefault();
+					handlersRef.current.router.push("/chat/new?mode=practice");
+					break;
+				case "toggle-code-workspace":
+				case "toggle-lesson-outline":
+				case "toggle-code-maximize":
+				case "toggle-plan-popup":
+					e.preventDefault();
+					window.dispatchEvent(new CustomEvent(kbdEventForAction(action)));
+					break;
 				case "cheat-sheet":
 					handlersRef.current.setCheatOpen(true);
 					break;
@@ -230,12 +257,15 @@ export function KeyboardShortcuts() {
 function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 	const headingId = useId();
 	const { rows: pluginRows } = usePluginShortcutRows();
-	const scopes = ["global", "right-panel", "chat", "graph"] as const;
+	const scopes = ["global", "chat", "code", "notes", "sources", "graph", "right-panel"] as const;
 	const scopeLabels: Record<(typeof scopes)[number], string> = {
 		global: "Global",
+		chat: "Lesson & chat",
+		code: "Code workspace",
+		notes: "Notes",
+		sources: "Sources",
+		graph: "Graphs",
 		"right-panel": "Right panel",
-		chat: "Chat",
-		graph: "Graph view",
 	};
 	return (
 		<HostDialog open={open} onClose={() => { onClose(); return "closed"; }} aria-labelledby={headingId}

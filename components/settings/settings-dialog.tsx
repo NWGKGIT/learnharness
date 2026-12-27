@@ -43,6 +43,7 @@ import {
 	type AppearanceSettings,
 	type CompactionSettings,
 	type DisclosureKind,
+	type ExerciseLanguage,
 	type GraphSettings,
 	type PluginInfo,
 	type UserSettings,
@@ -73,7 +74,7 @@ const SECTIONS = [
 	{ id: "agent", label: "Agent", icon: BotIcon },
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon },
 	{ id: "graph", label: "Graph", icon: WaypointsIcon },
-	{ id: "languages", label: "Programming Languages", icon: CodeIcon },
+	{ id: "languages", label: "Languages", icon: CodeIcon },
 	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device" },
 	{ id: "general", label: "General", icon: SettingsIcon },
 ] as const;
@@ -391,6 +392,46 @@ export function SettingsDialogBody({
 		}
 	}
 
+	const savePreferredLanguage = useCallback(
+		async (next: ExerciseLanguage | null): Promise<boolean> => {
+			const authority = writeOrder.current;
+			while (authority.promptDeletion) await authority.promptDeletion;
+			const ticket = ++authority.issued;
+			authority.pendingWrites++;
+			setError(null);
+			try {
+				const res = await fetch("/api/exercises/runtimes", {
+					method: "PATCH",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ preferredExerciseLanguage: next }),
+				});
+				if (!res.ok) {
+					const detail = (await res.json().catch(() => ({}))) as { error?: string };
+					if (ticket === writeOrder.current.issued) setError(`languages: ${detail.error ?? res.status}`);
+					return false;
+				}
+				const reply = (await res.json().catch(() => null)) as { settings?: UserSettings } | null;
+				const stored = reply?.settings;
+				if (!stored || typeof stored !== "object" || Array.isArray(stored) || stored.version !== 1) {
+					if (ticket === writeOrder.current.issued) setError("languages: Could not confirm saved language preference.");
+					return false;
+				}
+				if (ticket >= writeOrder.current.acknowledged) {
+					writeOrder.current.acknowledged = ticket;
+					writeOrder.current.record = stored;
+					for (const apply of writeOrder.current.listeners) apply(stored, writeOrder.current.fileAccessError ?? null);
+				}
+				return true;
+			} catch (err) {
+				if (ticket === writeOrder.current.issued) setError(`languages: ${err instanceof Error ? err.message : String(err)}`);
+				return false;
+			} finally {
+				authority.pendingWrites--;
+			}
+		},
+		[writeOrder],
+	);
+
 	// Each click flips the last acknowledged value. Keep the queue on the
 	// Settings host so closing and reopening the dialog cannot reorder saves.
 	function toggleDisclosure(kind: DisclosureKind) {
@@ -575,7 +616,14 @@ export function SettingsDialogBody({
 									/>
 								</SettingsSection>
 							)}
-							{active === "languages" && <SettingsSection title="Programming Languages" testid="section-languages"><ProgrammingLanguages /></SettingsSection>}
+							{active === "languages" && (
+								<SettingsSection title="Programming Languages" testid="section-languages">
+									<ProgrammingLanguages
+										preferredLanguage={record.preferredExerciseLanguage}
+										onPreferredLanguageChange={savePreferredLanguage}
+									/>
+								</SettingsSection>
+							)}
 							{active === "keyboard" && (
 								<SettingsSection
 									title="Keyboard"
