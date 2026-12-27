@@ -28,6 +28,7 @@ import {
 import { createTeacherAgent } from "../src/agent/teacher-agent.ts";
 import { createTeacherTools } from "../src/agent/tools.ts";
 import { handleChatInput, handleChatRequest } from "../src/server/chat-handler.ts";
+import { providerKeyPresent } from "../src/server/keys.ts";
 import { effectiveSettings } from "../src/server/stores.ts";
 import { isTurnRunning } from "../src/server/turn-liveness.ts";
 import { deliverJobResult, registerLiveAgent, setTurnRunner, steerLiveChat, unregisterLiveAgent } from "../src/server/jobs.ts";
@@ -1042,23 +1043,30 @@ describe("the BYOK turn gate (no factory floor — owner, 2026-09-22)", () => {
 		// one-fs-owner policy) — READ the resolved truth, never write it.
 		// Refusal holds when the chain is empty; a record-carried strong
 		// slot legitimately opens the gate (the chain is honest both ways).
-		const expectRefusal = effectiveSettings().models.strong === null;
+		const strong = effectiveSettings().models.strong;
+		const expectModelRefusal = strong === null;
+		const expectKeyRefusal = strong !== null && !providerKeyPresent(strong.provider);
 
 		const res = await handleChatRequest(post(chat.id, { type: "text", text: "teach me the solar system" }), agentFactory(scriptedTeacher(defaultLesson).engine));
 
-		if (expectRefusal) {
+		if (expectModelRefusal) {
 			assert.equal(res.status, 503, "the universal turn gate refuses before beginTurn");
 			const body = (await res.json()) as { error: string; code: string; missing: string[] };
 			assert.equal(body.code, "models_not_configured");
 			assert.deepEqual(body.missing, ["strong"]);
 			assert.match(body.error, /No model configured/);
+		} else if (expectKeyRefusal) {
+			assert.equal(res.status, 503, "configured strong slot without a provider key refuses before beginTurn");
+			const body = (await res.json()) as { error: string; code: string; provider: string };
+			assert.equal(body.code, "provider_key_missing");
+			assert.equal(body.provider, strong.provider);
 		} else {
 			assert.equal(res.status, 200, "the record's strong slot satisfies the conversation chain");
 			await drainRunning(chat.id);
 		}
 
 		// Either way: no phantom liveness, nothing durable from a refused turn.
-		if (expectRefusal) {
+		if (expectModelRefusal || expectKeyRefusal) {
 			assert.equal(isTurnRunning(chat.id), false, "the refusal never registers a live turn");
 			const saved = chatStore.getChat(chat.id)!;
 			assert.equal(saved.messages.length, 0, "no write-ahead persist before the gate");
