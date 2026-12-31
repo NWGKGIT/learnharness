@@ -188,10 +188,13 @@ export function buildMaterialMap(sources: LearningSource[]): MaterialMap {
 
 /** The compact text rendering of a material map sent to the model. */
 export function renderMaterialMap(map: MaterialMap): string {
+	const totalSections = map.sources.reduce((n, s) => n + s.sections.length, 0);
+	const previewBudget = totalSections > 1200 ? 0 : totalSections > 500 ? 50 : totalSections > 150 ? 100 : 220;
 	return map.sources.map((source) => {
 		const lines = source.sections.map((s) => {
 			const pages = s.pages ? (s.pages[0] === s.pages[1] ? ` (p${s.pages[0]})` : ` (p${s.pages[0]}-${s.pages[1]})`) : "";
-			return `${s.ref}${pages}: ${s.title}${s.preview ? ` — ${s.preview}` : ""}`;
+			const preview = previewBudget > 0 && s.preview ? ` — ${clip(s.preview, previewBudget)}` : "";
+			return `${s.ref}${pages}: ${s.title}${preview}`;
 		});
 		return `## ${source.name} [${source.role}]\n${lines.join("\n")}`;
 	}).join("\n\n");

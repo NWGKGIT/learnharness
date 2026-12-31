@@ -39,7 +39,6 @@ import {
 	RefreshCwIcon,
 	RotateCcwIcon,
 	SearchIcon,
-	SparklesIcon,
 	Trash2Icon,
 	UploadCloudIcon,
 	XIcon,
@@ -47,14 +46,18 @@ import {
 import {
 	isTypingSurface,
 	nextRecommendedLesson,
+	recommendedMode,
+	sourceRole,
 	type LearningSource,
 	type LessonSession,
 	type PlanNodeStatus,
 	type RoadmapLessonProgress,
 	type RoadmapLessonStatus,
+	type RoadmapMode,
 	type SourceGoalSnapshot,
 	type SourcePassage,
 	type SourceRoadmap,
+	type SourceRole,
 } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { useAppearance } from "@/components/settings/appearance";
@@ -73,6 +76,10 @@ import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { Disclosure } from "./ui/disclosure";
 import { SegmentedTabs } from "./ui/segmented-tabs";
+import { GenerateRoadmapPanel } from "./sources/generate-roadmap-panel";
+import { formatGenerationProgress, GenerationProgress } from "./sources/generation-progress";
+import { RoadmapFocusField } from "./sources/roadmap-focus-field";
+import { SOURCE_ROLE_LABELS, SourceRoleSelect } from "./sources/source-role-select";
 
 type WorkspaceTab = "roadmap" | "materials" | "add";
 type AddMode = "file" | "text" | "url";
@@ -154,7 +161,10 @@ function goalProgressCounts(goal: SourceGoalSnapshot) {
 }
 
 function goalSidebarCaption(goal: SourceGoalSnapshot): string {
-	if (goal.status === "generating") return "Generating roadmap…";
+	if (goal.status === "generating") {
+		if (goal.job?.phase === "indexing") return `Indexing ${goal.job.done}/${goal.job.total}…`;
+		return "Generating roadmap…";
+	}
 	if (goal.status === "failed") return "Generation failed";
 	if (goal.lockedAt && goal.roadmap) {
 		const { total, complete, reviewGaps } = goalProgressCounts(goal);
@@ -167,7 +177,7 @@ function goalSidebarCaption(goal: SourceGoalSnapshot): string {
 }
 
 function goalStatusSummary(goal: SourceGoalSnapshot): string {
-	if (goal.status === "generating") return "Reading your materials and building a lesson roadmap…";
+	if (goal.status === "generating") return formatGenerationProgress(goal.job);
 	if (goal.status === "failed") return goal.message || "Roadmap generation failed. Try generating again.";
 	if (goal.lockedAt && goal.roadmap) {
 		const { total, complete, inProgress, reviewGaps } = goalProgressCounts(goal);
@@ -484,8 +494,12 @@ export function SourcesWorkspace() {
 	const [preferredMode, setPreferredMode] = useState<LessonSession["mode"] | "">("");
 
 	const [busy, setBusy] = useState(false);
+	const [cancelling, setCancelling] = useState(false);
 	const [error, setError] = useState("");
 	const [setupOpen, setSetupOpen] = useState(false);
+	const [modeByGoal, setModeByGoal] = useState<Record<string, RoadmapMode>>({});
+	const [focusDraftByGoal, setFocusDraftByGoal] = useState<Record<string, string>>({});
+	const focusSaveRef = useRef<Promise<SourceGoalSnapshot | null> | null>(null);
 
 	const { appearance } = useAppearance();
 
@@ -591,6 +605,8 @@ export function SourcesWorkspace() {
 	}, [loaded, goals, sortedGoals, selected, activeTab, urlTabHint, sidebarFilter, archivedCount, writeUrl]);
 
 	const goal = useMemo(() => goals.find((item) => item.id === selected) ?? null, [goals, selected]);
+	const selectedMode: RoadmapMode = goal ? (modeByGoal[goal.id] ?? recommendedMode(goal.sources)) : "skim";
+	const goalFocusDraft = goal ? (focusDraftByGoal[goal.id] ?? goal.focus ?? "") : "";
 
 	// Reset goal-scoped view state when switching goals.
 	useEffect(() => {
@@ -726,6 +742,61 @@ export function SourcesWorkspace() {
 		},
 		[refresh, router, writeUrl],
 	);
+
+	const saveGoalFocus = useCallback(
+		(targetGoal: SourceGoalSnapshot, draft: string): Promise<SourceGoalSnapshot | null> => {
+			if (draft.trim() === (targetGoal.focus ?? "").trim()) return Promise.resolve(targetGoal);
+			const task = (async () => {
+				const res = await act(
+					{ action: "setFocus", id: targetGoal.id, revision: targetGoal.revision, focus: draft },
+					{ silentBusy: true },
+				);
+				if (!res.ok) return null;
+				setFocusDraftByGoal((prev) => {
+					const next = { ...prev };
+					delete next[targetGoal.id];
+					return next;
+				});
+				return res.goals?.find((item) => item.id === targetGoal.id) ?? null;
+			})();
+			focusSaveRef.current = task;
+			void task.finally(() => {
+				if (focusSaveRef.current === task) focusSaveRef.current = null;
+			});
+			return task;
+		},
+		[act],
+	);
+
+	const handleGenerateRoadmap = useCallback(
+		async (mode: RoadmapMode) => {
+			if (!goal || goal.lockedAt || goal.status === "generating") return;
+			let current: SourceGoalSnapshot = goal;
+			if (focusSaveRef.current) {
+				const awaited = await focusSaveRef.current;
+				if (!awaited) return;
+				current = awaited;
+			}
+			const draft = focusDraftByGoal[current.id] ?? current.focus ?? "";
+			if (draft.trim() !== (current.focus ?? "").trim()) {
+				const saved = await saveGoalFocus(current, draft);
+				if (!saved) return;
+				current = saved;
+			}
+			await act({ action: "generate", id: current.id, revision: current.revision, mode });
+		},
+		[act, focusDraftByGoal, goal, saveGoalFocus],
+	);
+
+	const handleCancelGeneration = useCallback(async () => {
+		if (!goal || goal.status !== "generating" || cancelling) return;
+		setCancelling(true);
+		try {
+			await act({ action: "cancel", id: goal.id, revision: goal.revision }, { silentBusy: true });
+		} finally {
+			setCancelling(false);
+		}
+	}, [act, cancelling, goal]);
 
 	const updateDraft = (id: string, changes: Partial<SourceDraft>) => {
 		setDrafts((previous) => ({ ...previous, [id]: { ...(previous[id] ?? emptyDraft), ...changes } }));
@@ -1374,12 +1445,12 @@ export function SourcesWorkspace() {
 												type="button"
 												size="sm"
 												disabled={!editable}
+												onMouseDown={(event) => event.preventDefault()}
 												onClick={() => {
 													switchTab("roadmap");
-													void act({ action: "generate", id: goal.id, revision: goal.revision });
+													void handleGenerateRoadmap(selectedMode);
 												}}
 											>
-												<SparklesIcon aria-hidden="true" className="size-3.5" />
 												{goal.status === "generating" ? "Generating…" : "Generate roadmap"}
 											</Button>
 										)}
@@ -1390,9 +1461,8 @@ export function SourcesWorkspace() {
 													size="sm"
 													variant="outline"
 													disabled={!editable}
-													onClick={() =>
-														void act({ action: "generate", id: goal.id, revision: goal.revision })
-													}
+													onMouseDown={(event) => event.preventDefault()}
+													onClick={() => void handleGenerateRoadmap(selectedMode)}
 												>
 													<RefreshCwIcon aria-hidden="true" className="size-3.5" />
 													Regenerate
@@ -1439,12 +1509,11 @@ export function SourcesWorkspace() {
 								{activeTab === "roadmap" && (
 									<div className="mx-auto max-w-4xl space-y-5 p-5">
 										{goal.status === "generating" && (
-											<div className="flex items-center gap-3 rounded-lg border border-border bg-card/60 px-4 py-4">
-												<RefreshCwIcon aria-hidden="true" className="size-4 animate-spin text-muted-foreground" />
-												<p className="font-prose text-sm text-foreground">
-													Reading your materials and organizing lessons…
-												</p>
-											</div>
+											<GenerationProgress
+												job={goal.job}
+												cancelling={cancelling}
+												onCancel={() => void handleCancelGeneration()}
+											/>
 										)}
 
 										{goal.status === "failed" && (
@@ -1458,9 +1527,8 @@ export function SourcesWorkspace() {
 														size="sm"
 														variant="outline"
 														disabled={!editable || !goal.sources.length}
-														onClick={() =>
-															void act({ action: "generate", id: goal.id, revision: goal.revision })
-														}
+														onMouseDown={(event) => event.preventDefault()}
+														onClick={() => void handleGenerateRoadmap(selectedMode)}
 													>
 														Try again
 													</Button>
@@ -1468,34 +1536,50 @@ export function SourcesWorkspace() {
 											</div>
 										)}
 
-										{!goal.roadmap && goal.status !== "generating" && (
+										{!goal.lockedAt && goal.sources.length > 0 && goal.status !== "generating" && (
+											<GenerateRoadmapPanel
+												sources={goal.sources}
+												focusValue={goalFocusDraft}
+												savedFocus={goal.focus ?? ""}
+												hasRoadmap={Boolean(goal.roadmap)}
+												mode={selectedMode}
+												disabled={!editable}
+												onModeChange={(next) =>
+													setModeByGoal((prev) => ({ ...prev, [goal.id]: next }))
+												}
+												onFocusChange={(next) =>
+													setFocusDraftByGoal((prev) => ({ ...prev, [goal.id]: next }))
+												}
+												onSaveFocus={() => {
+													if (goal) void saveGoalFocus(goal, goalFocusDraft);
+												}}
+												onGenerate={(mode) => void handleGenerateRoadmap(mode)}
+											/>
+										)}
+
+										{goal.lockedAt && goal.focus && (
+											<RoadmapFocusField
+												value={goal.focus}
+												savedValue={goal.focus}
+												disabled
+												locked
+												onChange={() => {}}
+												onSave={() => {}}
+											/>
+										)}
+
+										{!goal.roadmap && goal.status !== "generating" && goal.sources.length === 0 && (
 											<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/30 px-6 py-12 text-center">
 												<h3 className="font-prose text-base font-medium text-foreground">
-													{goal.sources.length === 0 ? "No materials yet" : "Ready to generate a roadmap"}
+													No materials yet
 												</h3>
 												<p className="max-w-md font-prose text-sm text-muted-foreground">
-													{goal.sources.length === 0
-														? "Add files, pasted notes, or webpages first."
-														: `Generate a structured lesson sequence grounded in your ${plural(goal.sources.length, "material")}.`}
+													Add files, pasted notes, or webpages first.
 												</p>
-												{goal.sources.length === 0 ? (
-													<Button type="button" size="sm" onClick={() => switchTab("add")}>
-														<PlusIcon aria-hidden="true" className="size-3.5" />
-														Add material
-													</Button>
-												) : (
-													<Button
-														type="button"
-														size="sm"
-														disabled={!editable}
-														onClick={() =>
-															void act({ action: "generate", id: goal.id, revision: goal.revision })
-														}
-													>
-														<SparklesIcon aria-hidden="true" className="size-3.5" />
-														Generate roadmap
-													</Button>
-												)}
+												<Button type="button" size="sm" onClick={() => switchTab("add")}>
+													<PlusIcon aria-hidden="true" className="size-3.5" />
+													Add material
+												</Button>
 											</div>
 										)}
 
@@ -1880,8 +1964,8 @@ export function SourcesWorkspace() {
 																			<span className="block truncate font-prose text-sm font-medium">
 																				{source.name}
 																			</span>
-																			<span className="block font-ui text-[11px] text-muted-foreground">
-																				{plural(source.passages.length, "passage")}
+																			<span className="block font-ui text-[11px] tabular-nums text-muted-foreground">
+																				{plural(source.passages.length, "passage")} · {SOURCE_ROLE_LABELS[sourceRole(source)]}
 																				{matchCount ? ` · ${plural(matchCount, "match", "matches")}` : ""}
 																			</span>
 																		</span>
@@ -1971,19 +2055,35 @@ export function SourcesWorkspace() {
 																			)}
 																		</div>
 																	</div>
-																	{!goal.lockedAt && (
-																		<Button
-																			type="button"
-																			size="xs"
-																			variant="ghost"
+																	<div className="flex flex-wrap items-center gap-2">
+																		<SourceRoleSelect
+																			value={sourceRole(selectedSource)}
 																			disabled={!editable}
-																			onClick={() => setRemoveSourceTarget(selectedSource)}
-																			className="text-muted-foreground hover:text-error"
-																		>
-																			<Trash2Icon aria-hidden="true" className="size-3.5" />
-																			Remove source
-																		</Button>
-																	)}
+																			locked={Boolean(goal.lockedAt)}
+																			onChange={(role: SourceRole) =>
+																				void act({
+																					action: "setRole",
+																					id: goal.id,
+																					revision: goal.revision,
+																					sourceId: selectedSource.id,
+																					role,
+																				})
+																			}
+																		/>
+																		{!goal.lockedAt && (
+																			<Button
+																				type="button"
+																				size="xs"
+																				variant="ghost"
+																				disabled={!editable}
+																				onClick={() => setRemoveSourceTarget(selectedSource)}
+																				className="text-muted-foreground hover:text-error"
+																			>
+																				<Trash2Icon aria-hidden="true" className="size-3.5" />
+																				Remove source
+																			</Button>
+																		)}
+																	</div>
 																</div>
 
 																<div className="space-y-4">
@@ -2059,7 +2159,7 @@ export function SourcesWorkspace() {
 															disabled={!editable}
 															onClick={() => {
 																switchTab("roadmap");
-																void act({ action: "generate", id: goal.id, revision: goal.revision });
+																void handleGenerateRoadmap(selectedMode);
 															}}
 														>
 															Generate roadmap

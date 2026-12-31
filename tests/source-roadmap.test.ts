@@ -73,7 +73,7 @@ test("skim mode makes one model call with outline + focus + short refs and expan
 	const engine = fauxEngine([
 		(context) => {
 			calls++;
-			capturedSystem = context.systemPrompt || String(context.messages[0]?.content ?? "");
+			capturedSystem = String(context.messages[0]?.content ?? "");
 			const allContent = context.messages.map((m) => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
 			capturedPrompt = allContent;
 			return toolReply("submit_roadmap", {
