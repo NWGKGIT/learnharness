@@ -20,9 +20,10 @@ import importPlugin from "eslint-plugin-import";
  */
 
 export default defineConfig([
-	// electron/** — the desktop shell: plain Node, no framework, outside the
-// import law (same rationale as scripts/).
-	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**"]),
+	// The desktop shell and scripts are outside the import law. Don't parse
+	// generated plugin bundles or SDK copies as application source.
+	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**",
+		"core-plugins/**", ".core-plugins-*/**", "plugins/*/dist/**", "plugins/*/.sdk/**"]),
 	{
 		files: ["**/*.{js,mjs,ts,tsx}"],
 		languageOptions: {

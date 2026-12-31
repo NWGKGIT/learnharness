@@ -5,13 +5,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: Build and verify the Linux release assets
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.package }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
@@ -27,48 +33,71 @@ jobs:
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
+          cache-dependency-path: |
+            package-lock.json
+            plugins/*/package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run plugins:setup
       - run: npm run typecheck
       - run: npm test
-      - run: python3 -B -m unittest discover -s tests/skills -v
+      - run: npm run test:skills
       - run: npm run lint
 
   standalone:
-    name: Standalone (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Disabled: this fork targets Arch Linux.
-          # - os: macos-15
-          #   platform: mac-arm64
-          # - os: windows-2025
-          #   platform: windows-x64
-          - os: ubuntu-24.04
-            platform: linux-x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
+    name: Standalone (linux-x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: npm
-      - run: npm ci
-      - run: npm run plugins:setup
-      - name: Native renderer tests on this OS
-        run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
+          cache-dependency-path: |
+            package-lock.json
+            plugins/*/package-lock.json
+      - name: Verify release version and select output directory
+        if: inputs.package
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+             [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tags must match the numeric vMAJOR.MINOR.PATCH version in package.json"
+            exit 1
+          fi
+          echo "PACKAGE_DIR=dist/$version" >> "$GITHUB_ENV"
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run plugins:setup -- --core-only
+      - run: npm run test:native
+      - run: npm run desktop:build
         env:
-          NODE_ENV: test
-          ELECTRON_RUN_AS_NODE: "1"
-      - run: npm run build
-      # Check the fresh trace before any static copying/curation.
-      - run: node scripts/smoke-provider-runtime.mjs
-      # Plan map labels fit their boxes in real Chrome, in any font (#671).
-      - run: node scripts/smoke-plan-labels.mjs
-      - run: node scripts/build-server.mjs
-      - run: node scripts/smoke-server.mjs --electron
+          # The parallel quality job checks all source, tests and generated routes.
+          LH_SEPARATE_TYPECHECK: "1"
+      - run: node scripts/smoke-plan-labels.mjs --no-screenshots
+      - name: Install packaging tools
+        if: inputs.package
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools zstd
+      - name: Build packages, verify updater feed and create checksums
+        if: inputs.package
+        run: npm run desktop:package
+      - name: Check packaged providers and demo
+        if: inputs.package
+        run: |
+          set -euo pipefail
+          payload="$PACKAGE_DIR/linux-unpacked/resources/server/standalone"
+          runtime="$PACKAGE_DIR/linux-unpacked/learnharness"
+          node scripts/smoke-provider-runtime.mjs --standalone "$payload"
+          node scripts/smoke-provider-runtime.mjs --standalone "$payload" --runtime "$runtime"
+          xvfb-run -a node scripts/smoke-demo-runtime.mjs --standalone "$payload" --runtime "$runtime" --browser
+      - uses: actions/upload-artifact@v7
+        if: inputs.package
+        with:
+          name: learnharness-linux-x64
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ${{ env.PACKAGE_DIR }}/*.AppImage
+            ${{ env.PACKAGE_DIR }}/*.pacman
+            ${{ env.PACKAGE_DIR }}/latest-linux.yml
+            ${{ env.PACKAGE_DIR }}/SHA256SUMS

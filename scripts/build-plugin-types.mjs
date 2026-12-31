@@ -7,8 +7,12 @@ import * as path from "node:path";
 import * as os from "node:os";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const output = path.resolve(process.argv[2] ?? path.join(ROOT, "dist", "plugin-sdk"));
-if (output === ROOT || ROOT.startsWith(output + path.sep)) throw new Error("Refusing to emit API declarations over the source tree or its ancestors");
+const outputs = process.argv.length > 2 ? process.argv.slice(2).map(name => path.resolve(name)) : [path.join(ROOT, "dist", "plugin-sdk")];
+for (const output of outputs) {
+	if (output === ROOT || ROOT.startsWith(output + path.sep) || fs.lstatSync(output, { throwIfNoEntry: false })?.isSymbolicLink()) {
+		throw new Error(`Refusing unsafe API declaration output: ${output}`);
+	}
+}
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "lh-plugin-types-"));
 try {
 	const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
@@ -32,7 +36,9 @@ try {
 		},
 	}, null, "\t") + "\n");
 	fs.writeFileSync(path.join(stage, "README.md"), "# LearnHarness plugin API v1 — local types\n\nGenerated from the public source contracts. Type-only imports; no runtime exports.\nIn the complete authoring skill, read ../docs/plugin-authoring.md for the documentation map, ../docs/plugin-api/README.md for the complete API reference, and ../bundle.json for the matching app version. The standalone SDK contains types only, not the complete skill or a development toolchain. Supply the peer dependencies declared in package.json when typechecking. This is not a published npm package.\n");
-	fs.mkdirSync(output, { recursive: true });
-	fs.cpSync(stage, output, { recursive: true });
-	console.log("[plugin-types] declarations ready:", output);
+	for (const output of outputs) {
+		fs.mkdirSync(output, { recursive: true });
+		fs.cpSync(stage, output, { recursive: true });
+		console.log("[plugin-types] declarations ready:", output);
+	}
 } finally { fs.rmSync(stage, { recursive: true, force: true }); }

@@ -1,4 +1,8 @@
-# Security policy
+# Security reporting
+
+This fork currently has no GitHub private vulnerability reporting form. Keep fork-specific findings private and ask the fork maintainer for a secure channel before sharing details. If upstream LearnHarness is also affected, use the upstream process below. Its contacts, support policy and response targets belong to the upstream project.
+
+## Upstream security policy
 
 LearnHarness stores API keys, sign-in tokens, chats, and learning records on your machine, and its agent reads files and fetches web content on your behalf. If you find a way to abuse any of that, please tell us privately so a fix can ship before the details are public.
 
@@ -41,7 +45,7 @@ The fix is developed privately in a GitHub security advisory. We will keep you u
 
 ## Supported versions
 
-Only the latest release receives security fixes. The desktop app updates itself, so fixes reach users through a new release. If you run from source, update to the latest `main` or the latest release tag.
+Upstream supports its latest release. For this fork, follow the [Linux update instructions](docs/desktop-release.md#install-on-linux-x64) for your package format. If you run from source, update to the latest `main` or the latest release tag.
 
 ## Scope
 

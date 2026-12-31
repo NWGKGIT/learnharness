@@ -3,8 +3,34 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setupPlugins } from "../scripts/setup-plugins.mjs";
 import { createPluginHost, type PluginHostDependencies } from "../src/server/plugin-host.ts";
 import type { PluginBackendContext } from "../src/core/plugins.ts";
+
+test("plugin setup shares SDK generation and limits desktop installs to the core catalog", async t => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-plugin-setup-"));
+	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	fs.writeFileSync(path.join(root, "core-plugins.json"), '["core"]');
+	const plugins = ["core", "example"].map(id => path.join(root, "plugins", id));
+	for (const directory of plugins) {
+		fs.mkdirSync(directory, { recursive: true });
+		fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ devDependencies: { "learnharness-plugin-api": "file:.sdk" } }));
+		fs.writeFileSync(path.join(directory, "package-lock.json"), "{}");
+	}
+	const calls: { args: string[]; cwd: string }[] = [];
+	const options = { npm: "npm", run: async (args: string[], cwd: string) => { calls.push({ args, cwd }); } };
+	await setupPlugins(root, options);
+	assert.deepEqual(calls[0]?.args, [path.join(root, "scripts/build-plugin-types.mjs"), ...plugins.map(dir => path.join(dir, ".sdk"))]);
+	assert.deepEqual(calls.slice(1).map(call => call.cwd).sort(), plugins);
+	assert.ok(calls.slice(1).every(call => call.args.includes("--omit=peer")));
+	calls.length = 0;
+	await setupPlugins(root, { ...options, coreOnly: true });
+	assert.deepEqual(calls.map(call => call.cwd), [plugins[0]]);
+	assert.ok(calls[0]?.args.includes("--omit=dev"));
+	fs.unlinkSync(path.join(root, "plugins/example/package-lock.json"));
+	await assert.rejects(setupPlugins(root, options), /example: package-lock.json is required/);
+	assert.equal(calls.length, 1, "missing locks fail before modifying any project");
+});
 
 function fixture(t: TestContext) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-core-host-"));

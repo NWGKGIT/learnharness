@@ -99,7 +99,6 @@ A historical standalone check on 1.5.25 confirmed that the default native agent 
 * `src/server/antigravity-config.ts` — Opt-in gate and bounded catalog refresh/cache
 * `src/server/antigravity.ts` & `app/api/antigravity/route.ts` — Same-origin installation and catalog status endpoint
 * `components/settings/antigravity-status.tsx` — Settings → Providers → External CLI toggle & status UI
-* `tests/antigravity-acp.test.ts` — Unit tests
 
 ### Modified Wiring Files
 * `src/agent/models.ts`, `src/agent/side-chat.ts`

@@ -6,53 +6,52 @@
   </picture>
 </p>
 
-<p align="center"><strong>A personal learning workspace built on LearnHarness.</strong></p>
+LearnHarness is a personal learning workspace for Linux. Bring a model connection, start a lesson or an assessment, and work through problems alongside the tutor. This [fork](https://github.com/NWGKGIT/learnharness) adds source-based courses, a runnable code editor, side questions, and a separate Notes library.
 
-This fork of [LearnHarness](https://github.com/amosblomqvist/learnharness) combines AI-guided lessons, assessment, coding exercises, a source library, and independent notes. Bring your own model connection and keep your learning records on your machine.
-
-![Home screen with the learning knowledge graph and session sidebar](docs/assets/fork-home.png)
-
-## Explore the workspace
-
-- **Learn:** start a lesson with a short, skippable diagnostic, a graphical lesson map, explanations, and a learner-started grill. Choose guided advancement or strict mastery for each session.
-- **Grill:** start with assessment when you already know the topic, then work through gaps. **Practice** remains available for separate problem-solving sessions.
-- **Sources:** group text, code, Markdown, text-based PDFs, or webpages under a learning goal. Generate and review a source-grounded roadmap, then lock the materials and start lessons.
-- **Coding exercises:** write Java, Go, Python, JavaScript, or TypeScript in the lesson workspace. Run examples or submit against the full case set using local Docker runners.
-- **Notes:** add snippets to an independent library, search and edit topic pages, review changes and conflicts, and explore connections in a separate notes graph.
-- **Learning graph:** browse propositions and reasoning chains extracted from sessions and imported material. It is a knowledge map, not a mastery score.
-
-![Notes library showing a Java reference note](docs/assets/fork-notes.png)
-
-![Notes graph showing links between notes and shared concepts](docs/assets/fork-notes-graph.png)
-
-See the [fork feature guide](docs/personal-learning-harness.md) for workflows, prerequisites, and boundaries. The screenshots show example content.
+![A Go lesson about bounded worker pools alongside an editable solution and two passing examples](docs/assets/workspace/go-code-workspace-passing.png)
 
 ## Get started
 
-Linux x64 packages are intended for [this fork's GitHub Releases](https://github.com/NWGKGIT/learnharness/releases), with AppImage and Arch/pacman builds configured in the release workflow. See [desktop releases](docs/desktop-release.md) for the current build and release process.
+Download the **AppImage** or **Arch package** from [GitHub Releases](https://github.com/NWGKGIT/learnharness/releases). Both target Linux x64. See [installation and updates](docs/desktop-release.md) for checksum verification and local builds.
 
-Includes upstream LearnHarness capabilities as well: PDF figure annotation (cropping and marking up figures directly from your PDFs), synchronous Pele diagrams, an opt-in community plugin catalog, and dictation supporting cloud services, a custom transcription server, or on-device Parakeet with an explicitly downloaded speech model.
+1. Open **Settings → Providers** and connect a provider, subscription, CLI, or compatible endpoint. Choose models for the Strong, Cheap, and Vision slots.
+2. Choose **Learn** for a guided lesson, **Grill** to start with an assessment, or **Practice** to work through problems.
+3. For programming exercises, start Docker and configure the language under **Settings → Languages**. [Set up local runners](scripts/runners/README.md).
 
-To run from source with Node 26:
+## Explore the workspace
 
-```bash
+| To do this | Open |
+| --- | --- |
+| Study a topic and track gaps across a lesson | [Learn and Grill](docs/personal-learning-harness.md#learn-and-grill) |
+| Ask about a passage without adding the exchange to the tutor’s context | [Side questions](docs/personal-learning-harness.md#side-questions) |
+| Run examples, inspect a failing case, or experiment in a scratch buffer | [Code workspace](docs/personal-learning-harness.md#coding-exercises) |
+| Turn files and webpages into a lesson roadmap with citations | [Sources](docs/personal-learning-harness.md#sources-and-roadmaps) |
+| Write, organize, and link notes by shared concepts | [Notes](docs/personal-learning-harness.md#notes) |
+
+![Sources showing the lesson map for a course on Go services under load](docs/assets/workspace/sources-roadmap.png)
+
+The learning graph collects propositions and reasoning chains from sessions and imports. The Notes graph connects pages in your own library. [See both workflows](docs/personal-learning-harness.md#notes) or press **?** in the app for [keyboard shortcuts](docs/keyboard.md).
+
+## Run from source
+
+Use Node.js 26 and npm from the repository root.
+
+```sh
 npm ci
 npm run plugins:setup
-npm run dev        # http://localhost:3000
+npm run dev
 ```
 
-Configure models under **Settings → Providers** and choose model slots before starting a lesson. Coding exercises additionally require Docker and [local runner setup](scripts/runners/README.md). See [Getting started](docs/getting-started.md) and [Development](docs/development.md) for details.
+Open [localhost:3000](http://localhost:3000). To run the desktop shell instead, use `npm run desktop:dev` in place of the last command. See [Development](docs/development.md) for the test commands and [Desktop builds](docs/desktop-release.md#local-linux-build) to produce both installers.
 
-For trusted local plugins, start with the [authoring guide and capability map](docs/plugin-authoring.md), or open **Settings → Community plugins → Download authoring skill** for the guide, examples and SDK in one ZIP. To publish a release ZIP for automatic Community catalog discovery, see [Get your plugin discovered](docs/plugin-authoring.md#get-your-plugin-discovered). Use [`examples/plugins/`](examples/plugins/) for small runnable templates, [`plugins/`](plugins/) for feature source projects, and the [host architecture](docs/plugin-architecture.md) for internals.
+## Data and privacy
 
-## Data and services
+Chats, learning state, sources, notes, settings, and credentials live on your machine. Configured models, web research, and dictation services can receive content. API keys are stored in plaintext files with restricted permissions. Keep the whole profile private. [Data and privacy](docs/getting-started.md#data-privacy-and-usage)
 
-Chats, learning state, notes, source records, settings, and credentials are stored locally. Local storage does not mean offline processing: configured model providers, web research, and dictation can receive the content needed for their tasks. API keys are stored as plaintext files with restrictive permissions; keep your profile private. See [data and privacy](docs/getting-started.md#data-privacy-and-usage).
+## More resources
 
-## Documentation and support
+- [Documentation index](docs/README.md), [getting started](docs/getting-started.md), and [architecture](docs/architecture.md)
+- [Plugin authoring](docs/plugin-authoring.md), [examples](examples/plugins/), and [plugin source projects](plugins/). For the offline guide and SDK, open **Settings → Community plugins → Download authoring skill**.
+- [Contributing to this fork](CONTRIBUTING.md) and [security reporting](SECURITY.md).
 
-Start with the [documentation index](docs/README.md), [architecture](docs/architecture.md), [keyboard shortcuts](docs/keyboard.md), and [plugin authoring](docs/plugin-authoring.md). Report fork issues at [NWGKGIT/learnharness](https://github.com/NWGKGIT/learnharness/issues). For security reporting, see [SECURITY.md](SECURITY.md).
-
-## License and attribution
-
-This project is licensed under [AGPL-3.0](LICENSE). It is a fork of [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness); see its repository for the upstream project.
+LearnHarness is licensed under [AGPL-3.0](LICENSE). This project is based on [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness).

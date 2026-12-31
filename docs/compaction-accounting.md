@@ -98,16 +98,11 @@ mode guarantees a measured 20k tail. The threshold, recent-tail budget, and
 assistant/tool/question boundary rules are unchanged.
 
 This option does **not** add thinking text to the summarizer's input, strip
-signatures, rewrite saved history, or change the conversation meter. Regression
-coverage: [reasoning accounting](../tests/compaction-reasoning.test.ts),
-[both service entrypoints and an identical-snapshot on/off comparison](../tests/compaction-service.test.ts),
-[settings persistence/defaults](../tests/settings-store.test.ts), and
-[Settings toggle](../tests/render-settings.test.tsx). The comparison uses a fixed
-synthetic summary and saved usage; it does not measure real provider input.
+signatures, rewrite saved history, or change the conversation meter.
 
-### Implementation references
+### Implementation and checks
 
-Implementation: [`server/compaction.ts`](../src/server/compaction.ts), [`context-usage.ts`](../src/core/context-usage.ts), [`server/pricing.ts`](../src/server/pricing.ts). Regressions: `compaction-native-parity`, `context-usage`, `pricing-native-parity`, `subscription-usage`, and `session-cache-hit-rate` under `tests/`, plus CLI/custom-provider suites.
+The [compaction service](../src/server/compaction.ts) uses the [context estimator](../src/core/context-usage.ts). [Pricing](../src/server/pricing.ts) handles cost calculations. Run the current compaction, usage and settings checks together with `npm test -- tests/compaction.test.ts tests/usage.test.ts tests/settings-store.test.ts`.
 
 ## Upstream attribution
 

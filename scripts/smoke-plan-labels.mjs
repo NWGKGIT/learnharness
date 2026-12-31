@@ -1,7 +1,7 @@
 /** Real-browser proof that plan map labels fit their boxes (#671) in any
  * reading font, label size or script.
  *
- * Run: npm run build && node scripts/smoke-plan-labels.mjs [--out <dir>]
+ * Run: npm run build && node scripts/smoke-plan-labels.mjs [--out <dir>] [--no-screenshots]
  * Focused font invalidation regressions: add --invalidation-only.
  *
  * - Starts `next start` on the existing production build (it never builds)
@@ -32,6 +32,7 @@ import path from "node:path";
 import puppeteer from "puppeteer-core";
 
 const root = path.resolve(import.meta.dirname, "..");
+const screenshots = !process.argv.includes("--no-screenshots");
 const outArg = process.argv.indexOf("--out");
 const out = outArg > 0 ? path.resolve(process.argv[outArg + 1]) : fs.mkdtempSync(path.join(os.tmpdir(), "lh-plan-labels-"));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "lh-plan-labels-home-"));
@@ -161,10 +162,16 @@ async function stopServer() {
 	clearTimeout(timer);
 }
 
-/** Two frames + a beat: the ResizeObserver re-measure commits before paint. */
+/** Wait for style changes to initiate font loads, then let the probe's
+ * ResizeObserver and loadingdone handler commit before measuring. */
 async function settle(page) {
-	await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
-	await new Promise((r) => setTimeout(r, 150));
+	await page.evaluate(async () => {
+		const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+		await frame();
+		await document.fonts.ready;
+		await frame();
+		await frame();
+	});
 }
 
 /** Every label line of every plan diagram under `scope`: width + vertical ink vs its box. */
@@ -414,12 +421,14 @@ async function openChat(page, origin, id, font) {
 		font ?? null,
 	);
 	let last = "";
-	for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
+	for (let same = 0, tries = 0; tries < 40; tries++) {
 		await settle(page);
 		const now = await page.$$eval("[data-testid^=plan-node-] rect", (rects) => rects.map((r) => r.getAttribute("width")).join());
-		same = now === last ? same + 1 : 0;
+		same = now && now === last ? same + 1 : 0;
+		if (same === 3) return;
 		last = now;
 	}
+	throw new Error(`Plan layout did not stabilize for ${id}`);
 }
 
 async function main() {
@@ -452,8 +461,10 @@ async function main() {
 					await setFont(page, stack, size);
 					check(`${chat === HARD_CHAT ? "hard titles" : "fixture plan"} · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-block-full]"), size);
 				}
-				await setFont(page, stack, null);
-				await shoot(page, "[data-testid=plan-block-full]", `${chat === HARD_CHAT ? "hard" : "fixture"}-${name.replace(/\W+/g, "_")}.png`);
+				if (screenshots) {
+					await setFont(page, stack, null);
+					await shoot(page, "[data-testid=plan-block-full]", `${chat === HARD_CHAT ? "hard" : "fixture"}-${name.replace(/\W+/g, "_")}.png`);
+				}
 			}
 			await setFont(page, null, null);
 		}
@@ -466,7 +477,7 @@ async function main() {
 			await setFont(page, stack, size);
 			check(`popup · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-popup]"), size);
 		}
-		await (await page.$("[data-testid=plan-popup]")).screenshot({ path: path.join(out, "popup-hard-mono-24px.png") });
+		if (screenshots) await (await page.$("[data-testid=plan-popup]")).screenshot({ path: path.join(out, "popup-hard-mono-24px.png") });
 		await setFont(page, null, null);
 		await page.click("[data-testid=plan-popup-close]");
 
@@ -477,7 +488,7 @@ async function main() {
 			await setFont(page, stack, size);
 			check(`dock marginalia · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-marginalia]"), size);
 		}
-		await (await page.$("[data-testid=plan-marginalia]")).screenshot({ path: path.join(out, "marginalia-hard-mono-16px.png") });
+		if (screenshots) await (await page.$("[data-testid=plan-marginalia]")).screenshot({ path: path.join(out, "marginalia-hard-mono-16px.png") });
 		await setFont(page, null, null);
 
 		// 3. The real user path: pick JetBrains Mono in Settings, no reload.
@@ -487,7 +498,7 @@ async function main() {
 		const live = await measureLabels(page, "[data-testid=plan-block-full]");
 		assert.match(live[0].font, /JetBrains Mono/, "Settings switched the plan labels to JetBrains Mono");
 		check("Settings → JetBrains Mono, no reload", live);
-		await (await page.$("[data-testid=plan-block-full]")).screenshot({ path: path.join(out, "settings-switch-mono.png") });
+		if (screenshots) await (await page.$("[data-testid=plan-block-full]")).screenshot({ path: path.join(out, "settings-switch-mono.png") });
 
 		// 4. Cold load in that font (server HTML first, then measured) — no hydration errors.
 		consoleErrors.length = 0;

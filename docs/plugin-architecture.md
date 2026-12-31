@@ -448,16 +448,13 @@ node scripts/build-plugin-types.mjs dist/plugin-sdk
 node scripts/build-plugin-api-reference.mjs dist/plugin-sdk docs/plugin-api
 ```
 
-`tests/plugin-api-reference.test.ts` independently inventories SDK exports and checks
-the committed reference against fresh generation, including overloads, nested methods
-and referenced local supporting types. Context methods are callable host capabilities;
-the type-only SDK does not expose the host's implementation helpers at runtime.
+Review the generated changes with `git diff -- docs/plugin-api`. Context methods
+are callable host capabilities. The SDK contains types only.
 
-`npm run plugins:build-authoring` generates its reference directly from the staged SDK
-and exports the canonical official projects without their local builds/dependencies/data.
-Bundle tests check source-file identity, privacy/path admission, deterministic archives
-and self-contained links. Keep the API reference, [example map](plugin-examples.md) and
-project README instructions consistent when adding a capability or source example.
+`npm run plugins:build-authoring` generates the reference from the staged SDK
+and exports the official projects without local builds, dependencies or data.
+Keep the API reference, [example map](plugin-examples.md) and project README
+instructions consistent when adding a capability or source example.
 
 ## Non-goals
 
