@@ -61,7 +61,7 @@ export interface LessonLayoutResult {
 
 export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLayoutResult {
 	const frame = Math.max(320, Math.round(input.frameWidth));
-	const sideWidth = input.sideDocked ? Math.max(240, Math.min(480, Math.round(input.sidePanelWidth ?? SIDE_PANEL_DEFAULT_WIDTH))) : 0;
+	const sideWidth = input.sideDocked ? Math.max(240, Math.min(frame - MIN_CHAT_WIDTH_COMPACT, Math.round(input.sidePanelWidth ?? SIDE_PANEL_DEFAULT_WIDTH))) : 0;
 
 	// Lesson drawer docks inline only when Code is closed and the frame has ample room.
 	// Otherwise it opens as a non-crushing overlay drawer, reachable at every viewport width.

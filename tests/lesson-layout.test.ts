@@ -106,3 +106,10 @@ test("resizing the map leaves room for the transcript and side questions", () =>
 	assert.ok(narrow.chatWidth >= MIN_CHAT_WIDTH_COMPACT);
 	assert.equal(narrow.chatWidth + narrow.lessonDrawerWidth + 352, 980);
 });
+
+test("a wide user-resized companion counts at its actual width", () => {
+	const layout = computeLessonWorkspaceLayout({ frameWidth: 1280, codeOpen: true, codeMaximized: false,
+		preferredCodeWidth: DEFAULT_CODE_WIDTH, sideDocked: true, sidePanelWidth: 720, lessonDrawerOpen: false, activeCompanionTab: "code" });
+	assert.equal(layout.companionMode, "tabbed");
+	assert.equal(layout.showSidePane, false);
+});

@@ -56,10 +56,8 @@ import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { ChatSessionComposer } from "@/components/composer";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
-import { dockStateKey } from "@/components/dock-state-key";
 import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
-import { createDockMorph, createDockWidthMorph } from "@/components/dock-morph";
 import { useAppearance } from "@/components/settings/appearance";
 import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
@@ -1391,7 +1389,7 @@ export function Chat({
 		const measure = () => {
 			if (frame.clientWidth > 0) setFrameWidth(frame.clientWidth);
 			const rightW = rightPanelRef.current?.getBoundingClientRect().width ?? 0;
-			if (rightW >= 240) setSidePanelWidth(rightW);
+			if (rightW >= 240 && !rightPanelRef.current?.hasAttribute("data-side-sheet")) setSidePanelWidth(rightW);
 		};
 		measure();
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -1564,13 +1562,6 @@ export function Chat({
 		const content = column?.parentElement;
 		if (!dockExitFloor || !transcriptElement || !column || !content) return;
 		const clearFloor = () => setDockExitFloor(0);
-		let animation: Animation | undefined;
-		const cancelReclaim = () => {
-			if (!animation) return;
-			animation.onfinish = null;
-			animation.cancel();
-			animation = undefined;
-		};
 		const bottomTolerance = 2; // The library targets scrollHeight - clientHeight - 1.
 		const updateFloor = () => {
 			const { scrollTop, scrollHeight, clientHeight } = transcriptElement;
@@ -1579,7 +1570,6 @@ export function Chat({
 			// Use physical distance, not stick-to-bottom's near-bottom zone.
 			const reading = reclaimDockExit && scrollHeight - viewportEnd > bottomTolerance;
 			if (reading) {
-				cancelReclaim();
 				// The library can reattach on a shrink near the bottom. Keep it
 				// from following our own floor adjustment over the reader's input.
 				scrollContextRef.current?.stopScroll();
@@ -1593,13 +1583,7 @@ export function Chat({
 				if (retainedFloor < dockExitFloor) setDockExitFloor(retainedFloor);
 				return;
 			}
-			if (animation) return;
-			if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { clearFloor(); return; }
-			animation = content.animate([
-				{ minHeight: `${dockExitFloor}px` },
-				{ minHeight: `${Math.max(clientHeight, naturalHeight)}px` },
-			], { duration: 120, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
-			animation.onfinish = clearFloor;
+			clearFloor();
 		};
 		const observer = new ResizeObserver(updateFloor);
 		observer.observe(column);
@@ -1610,7 +1594,6 @@ export function Chat({
 		return () => {
 			observer.disconnect();
 			transcriptElement.removeEventListener("scroll", updateFloor);
-			cancelReclaim();
 		};
 	}, [dockExitFloor, dockReserve, reclaimDockExit, transcriptElement]);
 	const statsRequest = useRef<AbortController | null>(null);
@@ -2088,7 +2071,7 @@ export function Chat({
 					onClose={() => setLessonDrawerOpen(false)}
 				/>
 			)}
-			<div className={cn("flex min-w-0 flex-1 flex-col", !lessonLayout.showChatPane && "hidden")}>
+			<div data-lesson-chat="" className={cn("flex min-w-0 flex-1 flex-col", !lessonLayout.showChatPane && lessonLayout.showCodePane && "hidden")}>
 				{isLearningLesson && <div className={exerciseSubmissionStatus ? "flex items-center gap-3 border-b px-4 py-2 text-xs" : undefined}>
 					<span role="status">{exerciseSubmissionStatus?.text}</span>
 					{exerciseSubmissionStatus?.retry && <button type="button" className="underline" onClick={exerciseSubmissionStatus.retry}>Retry sending</button>}
@@ -2140,7 +2123,7 @@ export function Chat({
 								data-plugin-chrome-title
 								aria-label="Session title"
 								title="Rename this session"
-								className="lh-no-drag min-w-[8ch] max-w-[70%] shrink-0 bg-transparent font-title text-3xl tracking-tight caret-current outline-none [field-sizing:content]"
+								className="lh-no-drag min-w-0 max-w-[70%] shrink bg-transparent font-title text-3xl tracking-tight caret-current outline-none [field-sizing:content]"
 							/>
 							{/* flex-1 spacer during rename too, so the chips stay at
 							    the right edge; clicks here commit via the header
@@ -2163,7 +2146,7 @@ export function Chat({
 							}}
 							data-plugin-chrome-title
 							className={cn(
-								"lh-no-drag -mx-1.5 min-w-[6ch] shrink cursor-text truncate rounded-md px-1.5 text-left font-title tracking-tight transition-colors hover:bg-accent",
+								"lh-no-drag -mx-1.5 min-w-0 shrink cursor-text truncate rounded-md px-1.5 text-left font-title tracking-tight transition-colors hover:bg-accent",
 								lessonLayout.compactHeader ? "text-xl" : "text-2xl xl:text-3xl",
 							)}
 						>
@@ -2459,12 +2442,6 @@ export function Chat({
 						    effect reports before paint). */}
 						<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
 				</ConversationContent>
-				{/* The dock: an overlay sibling of the scroller (the
-				    use-stick-to-bottom pattern). The scroll-down button lives
-				    INSIDE the overlay now (owner refinement round, 2026-09-24):
-				    anchored to the dock block's top edge, so it rides every
-				    height morph (typing, a question growing the band, the
-				    fold) and NEVER overlaps the composer. */}
 				<DockOverlay
 					statsPortalHostRef={sessionFindScopeRef}
 					viewReader={inputViewReader}
@@ -2671,7 +2648,7 @@ export function Chat({
 					)}
 					style={
 						codeOpen && lessonLayout.showCodePane && lessonLayout.codeMode === "split"
-							? { width: `${lessonLayout.codeWidth}px` }
+							? { width: `calc(${lessonLayout.codeWidth}px - 0.375rem)` }
 							: undefined
 					}
 				>
@@ -2697,6 +2674,7 @@ export function Chat({
 				</div>
 			)}
 			<RightPanelRegion regionRef={rightPanelRef} onNativeClose={closeSideThread} onNativeFloat={floatSideThread} nativeTarget={surfaceTarget}
+				fullWidth={!lessonLayout.showChatPane && lessonLayout.showSidePane}
 				suppressed={isLearningLesson && codeOpen && !lessonLayout.showSidePane}
 				nativeThread={sideThread.state?.mode === "panel" ? { threadId: sideThread.state.threadId, segmentId: sideThread.state.segmentId } : undefined}
 				nativeRestored={sideThread.state?.restored} native={sideThread.state?.mode === "panel" && (
@@ -2766,7 +2744,7 @@ export function Chat({
  * column (absolute — a sibling of the scroller, the use-stick-to-bottom
  * pattern; it replaced the old in-flow sticky dock, which died of the
  * fold-latency problem below). Contents swap between the chat composer and
- * the question dock; shell height morphs between variants (WAAPI, quick). A
+ * the question dock; a
  * spacer at the end of the transcript (rendered by ChatView from onReserve
  * reports) holds the dock's flow-space, so at-rest content scrolls fully
  * clear of the overlay.
@@ -3065,7 +3043,7 @@ export function DockOverlay({
 	// out-run the scroll catch-up, the position machine read the lag as the
 	// learner leaving, and the dock flashed open → bar → open; reproduced
 	// frame-by-frame 2026-09-26, d peaked ~405px). On session mount the dock
-	// starts in its initial state — no scroll, no morph.
+	// starts in its initial state — no scroll.
 	useEffect(() => {
 		if (!pendingId || pendingId === initialPendingRef.current) return;
 		if (!requiresReveal && atBottomRef.current) void suppressFoldDuringReveal();
@@ -3141,7 +3119,7 @@ export function DockOverlay({
 	// Width changes stamp HERE (column resizes); height growth stamps at
 	// the OFFER (see offer below) — the spacer growing is the phantom-scroll
 	// source, not the field stretching. SHRINKS never stamp anywhere: the
-	// fold's own morph shrinks the block and gives back the reserve, and
+	// fold shrinks the block and gives back the reserve, and
 	// stamping that self-mutes the at-bottom re-expand — the box got stuck
 	// collapsed (resize round).
 	const geometryAtRef = useRef(0);
@@ -3207,11 +3185,6 @@ export function DockOverlay({
 	const adaptedW = expanded && !revealPending && preferredW > DOCK_W ? preferredW : null;
 	const dockW = Math.min(adaptedW ?? DOCK_W, blockW || Infinity);
 	const flankW = Math.round(blockW / 2 - dockW / 2 - 2 * MARGIN_GAP);
-	const dockRef = useRef<HTMLDivElement>(null);
-	const widthMorphRef = useRef<ReturnType<typeof createDockWidthMorph> | null>(null);
-	if (!widthMorphRef.current) widthMorphRef.current = createDockWidthMorph();
-	useIsoLayoutEffect(() => () => widthMorphRef.current?.dispose(), []);
-
 	// While a question or problem owns the dock, its reserve only grows.
 	// On exit the composer can give back the extra space, but not below
 	// the viewport's current lower edge: that would clamp scrollTop up.
@@ -3241,26 +3214,15 @@ export function DockOverlay({
 	// stable both-edges), so inset the overlay's right edge by the gutter —
 	// zero on macOS overlay scrollbars, the real width on classic platforms.
 	// Budget the whole solid dock, leaving only its question area flexible.
-	// The hook measures natural, visible content before the morph/reserve
+	// The hook measures natural, visible content before the reserve
 	// effect below. Short windows scroll the reading/question/answer body;
 	// the stats/model toolbar remains outside that overflow viewport.
 	const [sbInset, setSbInset] = useState(0);
-	const stateKey = dockStateKey(mode, ownsDock, expanded);
-	const heightMorphRef = useRef<ReturnType<typeof createDockMorph> | null>(null);
-	if (!heightMorphRef.current) heightMorphRef.current = createDockMorph();
-	const retargetOpening = useCallback(() => heightMorphRef.current?.retarget(stateKey), [stateKey]);
-	useIsoLayoutEffect(() => () => heightMorphRef.current?.dispose(), []);
-	// Mid-width-morph block heights are not settled; the morph's finish
-	// offers the natural height instead (measureBlock below).
-	const offerSettled = useCallback((blockH: number) => {
-		if (!widthMorphRef.current?.animating()) offer(blockH);
-	}, [offer]);
 	useDockHeight({
 		scrollRef, blockRef, viewportRef, bodyRef, shellRef, contentRef,
 		// The two-column row replaces the question scroll area as the
 		// height-variable region: reconnect the observers when it swaps.
-		expanded, enabled: ownsDock, mode: `${mode}:${questionLayout?.kind ?? "default"}`, onScrollbarInset: setSbInset, onHeight: offerSettled,
-		onLayout: retargetOpening,
+		expanded, enabled: ownsDock, mode: `${mode}:${questionLayout?.kind ?? "default"}`, onScrollbarInset: setSbInset, onHeight: offer,
 	});
 
 	// GROWTH MUTE (owner round, 2026-10-05 — the generation churn): during a
@@ -3269,7 +3231,7 @@ export function DockOverlay({
 	// leaving, folding the dock open↔bar ("disappear and appear again").
 	// A ResizeObserver on the scroller's content stamps the SAME mute the
 	// dock's own resizes use — growth frames can never fold. Shrinks stamp
-	// nothing (the fold's own morph shrinks the reserve; muting that would
+	// nothing (the fold shrinks the reserve; muting that would
 	// self-mute the at-bottom re-expand).
 	const growthAtRef = useRef(0);
 	useEffect(() => {
@@ -3395,56 +3357,22 @@ export function DockOverlay({
 		return () => el.removeEventListener("scroll", onScroll);
 	}, [scrollRef, scrollToBottom]);
 
-	// The settled block height, offered to the spacer.
-	// Only ever called with NATURAL heights — never the animated mid-morph
-	// value (the iso effect's getAnimations guard wraps every call).
-	const measureBlock = () => {
-		const b = blockRef.current;
-		if (b) offer(b.getBoundingClientRect().height);
-	};
-
-	// The opening variant of a session appears instantly — the fade/rise is
-	// reserved for mid-session transitions.
 	const initialModeRef = useRef(mode);
 
-	// Height morph: animate the shell from its previous height to its new one
-	// whenever the variant (chat ↔ question ↔ collapsed bar) changes. Typing
-	// growth keeps the same stateKey and is NOT animated.
-	// The fold's CONTENT fade (owner round, 2026-10-05): the shell height
-	// morphs, but the bar↔form content used to hard-swap. A WAAPI fade/rise
-	// on the toggle — no remount, so the question form's state survives.
 	const prevExpandedForFadeRef = useRef(expanded);
 	useIsoLayoutEffect(() => {
 		if (prevExpandedForFadeRef.current === expanded) return;
 		prevExpandedForFadeRef.current = expanded;
+		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 		contentRef.current?.animate(
 			[{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
 			{ duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
 		);
 	}, [expanded]);
-	// The height-morph key (components/dock-state-key.ts): the expanded
-	// term (the fold) belongs to EVERY docked variant — question AND
-	// practice (owner fix, 2026-10-06). Typing growth keeps the key and
-	// never animates; the fold/unfold morphs like teaching always has.
-	useIsoLayoutEffect(() => {
-		const el = shellRef.current;
-		if (!el) return;
-		// The private controller owns only this shell's height animation. Late
-		// child layout can retarget an opening over its remaining original time;
-		// closing and ordinary typing retain their existing behavior.
-		heightMorphRef.current?.layout(el, stateKey, ownsDock && expanded, measureBlock);
-	});
-	// The width morph (adaptive question layout): AFTER the height morph has
-	// measured its natural target at the final width; same duration/easing.
-	useIsoLayoutEffect(() => {
-		const el = dockRef.current;
-		if (el) widthMorphRef.current?.layout(el, adaptedW ?? DOCK_W, measureBlock);
-	});
-
 	return (
 		<div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ right: sbInset }}>
 			<div ref={blockRef} className="relative bg-background pt-3 pb-3">
-				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
+				<div data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
 					{setupCta}
@@ -3543,9 +3471,6 @@ export function DockOverlay({
 					</div>
 					</div>
 					</div>
-					{/* The stats row: beneath the composer/question shell, not
-					    flush to the screen bottom — static height, outside the
-					    morphing shell so it never joins a height animation. */}
 					<StatsBar
 						portalHostRef={statsPortalHostRef}
 						turns={turns}

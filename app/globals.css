@@ -881,11 +881,7 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	   padding and feed back into the measured header width. */
 	padding-right: calc(0.75rem + min(var(--lh-wco-right, 0px), max(0px, calc(var(--lh-header-right, 100vw) - 100vw + var(--lh-wco-right, 0px)))));
 }
-/* Panel intent/eligibility changes synchronously. Only explicit Hide/Show
-   enables the sidebar's 200ms width/margin/opacity transition; X, initial
-   opens, resizing, view expiration and desktop suppression never animate.
-   The inner pane stays at its real width, right-anchored and clipped only
-   during motion, so text does not reflow and WCO chrome stays at the edge. */
+/* Panel size changes settle immediately so the transcript reflows once. */
 .lh-right-panel {
 	width: var(--lh-panel-width);
 }
@@ -897,7 +893,7 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 }
 .lh-right-panel[data-right-panel-motion] {
 	overflow: hidden;
-	transition-property: width, margin, opacity;
+	transition-property: opacity;
 	transition-duration: 200ms;
 	transition-timing-function: var(--default-transition-timing-function);
 }
@@ -914,7 +910,7 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 [data-right-panel-reveal][data-right-panel-motion] {
 	display: inline-flex;
 	overflow: hidden;
-	transition-property: width, margin, opacity, color, background-color;
+	transition-property: opacity, color, background-color;
 	transition-duration: 200ms;
 	transition-timing-function: var(--default-transition-timing-function);
 }
@@ -939,12 +935,8 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 .lh-electron header.lh-wco-gutter:has(> [data-right-panel-reveal]:not([hidden])) {
 	padding-right: calc(0.75rem + var(--lh-wco-right, 0px));
 }
-/* Normally the top-bar contents participate directly in the standard flex
-   row. When the companion reveal is shown, give the rest of the chrome a
-   bounded horizontal rail so its fixed controls cannot push the reveal
-   outside the window. Overflow remains scrollable, rather than losing
-   access to the plan, rename or top-bar actions. */
-header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
+/* Keep controls reachable even at high zoom or in a narrow split. */
+header > [data-top-bar-flow] {
 	display: flex;
 	flex: 1 1 0%;
 	min-width: 0;
@@ -957,7 +949,7 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 }
 /* Scrollbar and nonbutton portions of the genuinely overflowing rail are
    interactive in Electron too; the ordinary blank drag strip is unchanged. */
-.lh-electron .lh-drag:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow][data-top-bar-overflow] {
+.lh-electron .lh-drag > [data-top-bar-flow][data-top-bar-overflow] {
 	-webkit-app-region: no-drag;
 }
 .lh-wco-floating {
@@ -1075,4 +1067,25 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 [data-side-scroll] [data-testid="side-learner-message"],
 [data-testid="side-thread-input"] {
 	font-size: max(1rem, var(--lh-prose-size));
+}
+
+/* A small frame must still allow a side conversation, even if a window
+   manager refuses the desktop shell's request to grow. */
+[data-session-surface]:has(> [data-side-sheet]:not([hidden])) > [data-lesson-chat] {
+	display: none;
+}
+[data-lesson-chat] {
+	container-type: inline-size;
+}
+@container (max-width: 32rem) {
+	[data-lesson-chat] > header, [data-lesson-chat] [data-top-bar-flow] {
+		gap: 0.25rem;
+		padding-left: 0.5rem;
+	}
+	[data-lesson-chat] [data-testid="stats-bar"] {
+		padding-inline: 0;
+	}
+	[data-lesson-chat] [data-testid="phase-chip"] {
+		display: none;
+	}
 }

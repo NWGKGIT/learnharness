@@ -3,6 +3,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { PanelRightCloseIcon, PanelRightOpenIcon, PinOff } from "lucide-react";
 import type { PluginSurfaceTarget } from "@/src/core";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { TopBar } from "./top-bar";
 import { RightPanelTabs } from "./right-panel-tabs";
@@ -38,10 +39,10 @@ function desiredWidth(element: HTMLElement, state: RightPanelState | undefined) 
 
 /** Full-height companion, sibling of the entire main column. Native and plugin
  * mounts share geometry; hidden/inactive entries retain actual mounted DOM. */
-export function RightPanelRegion({ regionRef: region, native, nativeThread, nativeRestored, nativeTarget, onNativeClose, onNativeFloat, suppressed = false }: {
+export function RightPanelRegion({ regionRef: region, native, nativeThread, nativeRestored, nativeTarget, onNativeClose, onNativeFloat, fullWidth = false, suppressed = false }: {
 	regionRef: RefObject<HTMLElement | null>; native?: ReactNode;
 	nativeThread?: { threadId: string; segmentId: string }; nativeRestored?: boolean; nativeTarget?: PluginSurfaceTarget;
-	onNativeClose?: () => void; onNativeFloat?: () => void; suppressed?: boolean;
+	onNativeClose?: () => void; onNativeFloat?: () => void; suppressed?: boolean; fullWidth?: boolean;
 }) {
 	const interaction = useInteractionLayers();
 	const { requestedOpen: sidebarRequested } = useSidebar();
@@ -60,6 +61,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		setState(rightPanelState(region.current, interaction));
 	}, [interaction, region]);
 	const open = snapshot.visible;
+	const sheet = hasNative && (fullWidth || (geometry.total > 0 && geometry.total < Math.max(680, panelMinimumFrame(geometry.chromeMinimum))));
 	const active = snapshot.entries.find(entry => entry.id === snapshot.active);
 	useLayoutEffect(() => {
 		const element = region.current;
@@ -76,7 +78,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			previousTotal = total; previousChrome = chromeMinimum;
 			const width = panelWidth(desiredWidth(element, state), total, chromeMinimum);
 			const minimumFrame = panelMinimumFrame(chromeMinimum);
-			state.setNarrow(desktop && total < minimumFrame, () => {
+			state.setNarrow(desktop && !hasNative && total < minimumFrame, () => {
 				const outside = Math.max(0, window.innerWidth - body.clientWidth);
 				window.lh?.expandWindow(panelExpansionTarget(minimumFrame, outside, sidebarRequested, 18 * rem, SIDEBAR_AUTOCLOSE));
 			});
@@ -91,7 +93,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		window.addEventListener("resize", measure);
 		const offZoom = window.lh?.onZoom?.(measure);
 		return () => { observer?.disconnect(); offZoom?.(); window.removeEventListener("resize", measure); };
-	}, [state, sidebarRequested, snapshot.preferredWidth]);
+	}, [state, sidebarRequested, snapshot.preferredWidth, hasNative]);
 	useLayoutEffect(() => {
 		if (!state || !hasNative || !nativeRoot.current) return;
 		const { nativeThread, nativeRestored } = nativeLayout.current;
@@ -143,8 +145,9 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		    its CSS length must remain measurable during auto-suppression. */}
 		<div ref={overlayProbe} data-right-panel-wco-probe="" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 h-0" style={{ width: "var(--lh-wco-right, 0px)" }} />
 		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open || suppressed} inert={!open || suppressed} aria-hidden={!open || suppressed || undefined}
-		className={`lh-right-panel lh-no-drag relative min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background ${suppressed ? "hidden" : "flex"}`}
-		style={{ "--lh-panel-width": geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
+		data-side-sheet={sheet || undefined}
+		className={cn("lh-right-panel lh-no-drag relative min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background", suppressed ? "hidden" : "flex")}
+		style={{ "--lh-panel-width": sheet ? "100%" : geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
 		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
 			{state && snapshot.entries.length > 0 && <div data-right-panel-header="" className="shrink-0"><TopBar sidebarToggle={false}>
 				<RightPanelHideButton onHide={state.hide} />
@@ -155,7 +158,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			<div data-right-panel-mounts="" style={{ display: "contents" }} />
 		</div>
 		{/* Last in DOM: the resize hitbox carves out even the native drag band. */}
-		<div role="separator" aria-label="Resize right panel" aria-orientation="vertical" tabIndex={0}
+		<div hidden={sheet} role="separator" aria-label="Resize right panel" aria-orientation="vertical" tabIndex={0}
 			aria-valuemin={Math.round(panelWidth(0, geometry.total, geometry.chromeMinimum))} aria-valuemax={Math.round(panelWidth(Infinity, geometry.total, geometry.chromeMinimum))} aria-valuenow={Math.round(geometry.width)}
 			className="lh-no-drag absolute inset-y-0 -left-1 z-20 w-2 touch-none cursor-col-resize hover:bg-primary/25 focus-visible:bg-primary/25 focus-visible:outline-none"
 			onPointerDown={event => {
