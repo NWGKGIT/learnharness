@@ -193,6 +193,8 @@ export class SideChatInputError extends Error {}
  *  question of a new thread (anchor) — or a RETRY of a thread's failed
  *  last answer (threadId + retry, no text). */
 export interface SideAskInput {
+	/** Stable ID for an independently opened tab, including retries of its first POST. */
+	tabId?: string;
 	threadId?: string;
 	anchor?: SideChatAnchor;
 	text: string;
@@ -260,12 +262,16 @@ export function parseSideAskInput(raw: unknown): SideAskInput {
 	}
 	const references = quoteCitations === undefined ? {} : { quoteCitations: quoteCitations as string[] };
 	const threadId = body.threadId;
+	const tabId = body.tabId;
+	if (tabId !== undefined && (threadId !== undefined || typeof tabId !== "string" || !isSideTabId(tabId))) {
+		throw new SideChatInputError("Invalid new tab identifier");
+	}
 	if (threadId !== undefined) {
 		if (typeof threadId !== "string" || !ID_RE.test(threadId)) throw new SideChatInputError("threadId is invalid");
 		return { threadId, text, quotes: quotes.map((q) => clip(q, SIDE_QUOTE_MAX_CHARS)), ...extra, ...references };
 	}
 	if (body.anchor === undefined) throw new SideChatInputError("either threadId or anchor is required");
-	return { anchor: parseSideAnchor(body.anchor), text, quotes: quotes.map((q) => clip(q, SIDE_QUOTE_MAX_CHARS)), ...extra, ...references };
+	return { tabId, anchor: parseSideAnchor(body.anchor), text, quotes: quotes.map((q) => clip(q, SIDE_QUOTE_MAX_CHARS)), ...extra, ...references };
 }
 
 /** Parse the window-state body ({open: boolean}). */
@@ -277,12 +283,16 @@ export function parseSideOpenInput(raw: unknown): boolean {
 
 // ─── threads ─────────────────────────────────────────────────────────────────
 
+export function isSideTabId(id: string) {
+	return /^side_[a-z0-9]{1,16}_[a-f0-9]{8}$/.test(id);
+}
+
 export function newSideThreadId(): string {
 	return `side_${Date.now().toString(36)}_${randomHex(4)}`;
 }
 
-export function newSideThread(anchor: SideChatAnchor, at = new Date().toISOString()): SideChatThread {
-	return { id: `side_${anchor.messageId}`, anchor, open: true, createdAt: at, messages: [] };
+export function newSideThread(anchor: SideChatAnchor, at = new Date().toISOString(), id = `side_${anchor.messageId}`): SideChatThread {
+	return { id, anchor, open: true, createdAt: at, messages: [] };
 }
 
 export function newSideQuestion(text: string, quotes: readonly string[], at = new Date().toISOString()): SideChatMessage {

@@ -111,6 +111,7 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
+import { SideQuestionTabs } from "./side-question-tabs";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
@@ -1137,12 +1138,24 @@ export function Chat({
 		if (current?.mode !== "panel") findSurfaceBoundary(surfaceTarget)?.rightPanel?.forgetIntent(NATIVE_SIDE_PANEL_IDENTITY);
 		const source = args.sourceMessageId ?? args.passage?.sourceMessageId ?? (args.questionCallId ? nativeMessages.find((message) => message.role === "assistant" &&
 			message.content.some((block) => block.type === "toolCall" && block.id === args.questionCallId))?.id : undefined);
-		if (current && current.segmentId !== sideSegmentId(nativeMessages, source) && recording.active && recording.destinationId === `side:${current.threadId}`) {
+		if (current && (args.create || args.tab || args.passage || current.segmentId !== sideSegmentId(nativeMessages, source)) && recording.active && recording.destinationId === `side:${current.threadId}`) {
 			void recording.finishFor(`side:${current.threadId}`).then(() => {
 				if (navigation === sideNavigation.current) sideThread.open(args);
 			}, () => {});
 		} else sideThread.open(args);
 	}, [nativeMessages, recording.active, recording.destinationId, recording.finishFor, sideThread.open, sideThread.state, revealDockedSideThread, surfaceTarget]);
+	const sideTabs = sideThread.state && <SideQuestionTabs side={sideThread}
+		select={tab => openSideThread({ tab, anchor: sideThread.state!.anchor })}
+		create={() => openSideThread({ create: true, anchor: sideThread.state!.anchor })}
+		close={() => {
+			const id = sideThread.state!.threadId;
+			const navigation = ++sideNavigation.current;
+			void recording.finishFor(`side:${id}`).then(() => {
+				if (sideNavigation.current !== navigation) return;
+				if (sideThread.tabs.open.length === 1) findSurfaceBoundary(surfaceTarget)?.rightPanel?.forgetIntent(NATIVE_SIDE_PANEL_IDENTITY);
+				sideThread.closeTab(id);
+			}, () => {});
+		}} />;
 	const goToCurrentSideStep = sideThread.state && sideThread.currentSegmentId && sideThread.state.segmentId !== sideThread.currentSegmentId
 		? () => openSideThread({ sourceMessageId: sideThread.currentSegmentId!, anchor: sideThread.state!.anchor }) : undefined;
 	const sideDictationFor = (id: string) => {
@@ -2571,6 +2584,7 @@ export function Chat({
 
 				{sideThread.state?.mode === "popover" && (
 					<SideThreadPopover
+						tabs={sideTabs}
 						state={sideThread.state}
 						chatId={chatId}
 						draft={sideThread.draftFor(sideThread.state.threadId)}
@@ -2703,6 +2717,7 @@ export function Chat({
 					)}
 					<SideThreadBody
 						key={sideThread.state.threadId}
+						tabs={sideTabs}
 						state={sideThread.state}
 						chatId={chatId}
 						draft={sideThread.draftFor(sideThread.state.threadId)}

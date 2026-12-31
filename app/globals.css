@@ -1070,3 +1070,9 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 	outline: 1px solid var(--border);
 	border-radius: 0.25rem;
 }
+
+[data-side-scroll] .lh-prose,
+[data-side-scroll] [data-testid="side-learner-message"],
+[data-testid="side-thread-input"] {
+	font-size: max(1rem, var(--lh-prose-size));
+}
