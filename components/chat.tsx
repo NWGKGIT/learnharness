@@ -8,7 +8,7 @@ import { ExerciseWorkspace, type ExerciseSubmissionStatus } from "./exercise-wor
 import { ExerciseSubmissionCard, parseExerciseSubmission } from "./exercise-submission-card";
 import { LessonNavigation } from "./lesson-navigation";
 import {
-	computeLessonWorkspaceLayout,
+	computeLessonWorkspaceLayout, LESSON_DRAWER_WIDTH,
 	DEFAULT_CODE_WIDTH,
 	readStoredCodeWidth,
 	SIDE_PANEL_DEFAULT_WIDTH,
@@ -76,7 +76,6 @@ import {
 	firstTeachingStepByNode,
 	cliContextWindowOf,
 	messageAnchorId,
-	sideEntryPoints,
 	sideSegmentId,
 	sourceTextJumpId,
 	textPartMessageId,
@@ -178,8 +177,7 @@ const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 // mounted while the question owns the band so widening fades it back.
 const MARGIN_GAP = 16;
 const MARGIN_MIN_W = 220;
-// The dock overlay's gradient band (h-24) — part of the reserved tail.
-const GRADIENT_H = 96;
+
 // Fold thresholds (owner, scroll round 1, tuned round 3): pixel distance
 // from the bottom — position, not velocity. Leave the bottom → the box
 // folds (visual only); reach it again → it re-opens. 96 (was 64, owner
@@ -396,7 +394,6 @@ export function Chat({
 	const sourceTextParts = useMemo(() => firstSourceTextParts(messages), [messages]);
 	const newestTurnFrom = newestLearnerTurnFrom(messages);
 	const canAskSideQuestion = useMemo(() => !!sideSegmentId(nativeMessages), [nativeMessages]);
-	const sideEntries = useMemo(() => sideEntryPoints(nativeMessages, messages), [nativeMessages, messages]);
 
 	// The reattach settled terminal → the sync-and-continue seam (below).
 	setReattachSettled(() => reattachSettledRef.current());
@@ -1156,19 +1153,6 @@ export function Chat({
 			toggle: () => recording.toggleFor({ id: destinationId, append: (text) => sideThread.saveDraft(id, joinDictation(sideThread.draftFor(id), text), true) }),
 			finish: () => recording.finishFor(destinationId) };
 	};
-	const renderSideEntry = (sourceMessageId?: string) => {
-		if (!sourceMessageId) return null;
-		const hasHistory = sideThread.threads.some((thread) => thread.anchor.messageId === sourceMessageId && thread.messages.length > 0);
-		return <div className="mt-1 flex justify-end">
-			<Button type="button" variant="ghost" size="icon-xs" data-testid="side-conversation-button" data-side-segment-id={sourceMessageId}
-				data-has-history={hasHistory} aria-label={hasHistory ? "Open side conversation" : "Ask a side question"}
-				title={hasHistory ? "Open side conversation" : "Ask a side question"}
-				className={hasHistory ? "border border-border bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"}
-				onClick={(event) => openSideThread({ sourceMessageId, anchor: { kind: "element", element: event.currentTarget } })}>
-				<MessageCircleQuestionIcon aria-hidden className="size-3.5" fill="currentColor" fillOpacity={hasHistory ? 0.12 : 0} />
-			</Button>
-		</div>;
-	};
 	const sideThreadOpenRef = useRef(false);
 	sideThreadOpenRef.current = sideThread.state !== null;
 	const closeSideThreadRef = useRef(closeSideThread);
@@ -1380,6 +1364,7 @@ export function Chat({
 	const showOutlineAction = lessonSession?.phase === "outline" && !!outlinePart;
 	const [codeOpen, setCodeOpen] = useState(false);
 	const [codeMaximized, setCodeMaximized] = useState(false);
+	const [drawerWidth, setDrawerWidth] = useState(LESSON_DRAWER_WIDTH);
 	const [lessonDrawerOpen, setLessonDrawerOpen] = useState(false);
 	const [preferredCodeWidth, setPreferredCodeWidth] = useState(DEFAULT_CODE_WIDTH);
 	const [activeCompanionTab, setActiveCompanionTab] = useState<"code" | "side">("code");
@@ -1457,6 +1442,7 @@ export function Chat({
 				preferredCodeWidth,
 				sideDocked: sideThread.state?.mode === "panel",
 				sidePanelWidth,
+				drawerWidth,
 				lessonDrawerOpen: isLearningLesson && !!lessonSession && lessonDrawerOpen,
 				activeCompanionTab,
 			}),
@@ -1469,6 +1455,7 @@ export function Chat({
 			sideThread.state?.mode,
 			sidePanelWidth,
 			lessonSession,
+			drawerWidth,
 			lessonDrawerOpen,
 			activeCompanionTab,
 		],
@@ -1524,7 +1511,7 @@ export function Chat({
 	setupOpenRef.current = setupOpen;
 	// The session's live plan (drives the top-bar chip; the marginalia
 	// derives its own from the same transcript).
-	const planTree = useMemo(() => lessonSession?.sections.length ? lessonPlan(lessonSession) : latestTree(messages), [messages, lessonSession]);
+	const planTree = useMemo(() => isLearningLesson ? null : latestTree(messages), [messages, isLearningLesson]);
 	const planTeachingSteps = useMemo(() => planOpen ? firstTeachingStepByNode(messages) : null, [planOpen, messages]);
 	const planNodeLink = (nodeId: string) => {
 		const step = planTeachingSteps?.get(nodeId);
@@ -1549,10 +1536,7 @@ export function Chat({
 	// The dock's reserved tail height (DockOverlay reports it; the spacer at
 	// the end of the transcript renders it). Lives here because the spacer is
 	// inside the scroller while the dock overlays OUTSIDE it — two parents.
-	// 208 ≈ gradient(96) + composer block(~112): the SSR/pre-hydration
-	// guess so the static paint has a sane tail. The first layout effect
-	// replaces it with the measured truth before paint.
-	const [dockReserve, setDockReserve] = useState(208);
+	const [dockReserve, setDockReserve] = useState(112);
 	const [dockExitFloor, setDockExitFloor] = useState(0);
 	const transcriptColumnRef = useRef<HTMLDivElement>(null);
 	const reportDockReserve = useCallback((height: number, exitFloor?: number) => {
@@ -1933,7 +1917,6 @@ export function Chat({
 	usePluginShortcutPage(`/chat/${encodeURIComponent(chatId)}`, captureActionContext);
 
 	const renderAssistantParts = (m: LhViewMessage, mi: number) => {
-		const entries = sideEntries.get(m.id);
 		// A phase flip within the group replaces that step's plain hairline.
 		const teach = mi > 0 && phases[mi] === "teach" && phases[mi - 1] !== "teach" ? teachStepIndex(m.parts) : -1;
 		const rendered = (node: ReactNode, display: TranscriptPartDisplay = "visible") => ({ node, display });
@@ -1969,7 +1952,7 @@ export function Chat({
 						</Reasoning>, part.text?.trim() ? "visible" : "plain-tool",
 					);
 				case "step-start":
-					return rendered(null, teach === pi ? "teach" : entries?.get(pi) ? "side-entry" : "step");
+					return rendered(null, teach === pi ? "teach" : "step");
 				case "tool-coding_exercise": {
 					const input = part.input as { title?: string; language?: string; taskId?: string } | undefined;
 					const failed = part.state === "output-error";
@@ -2008,6 +1991,7 @@ export function Chat({
 						</div>,
 					);
 				}
+				case "tool-lesson_state": return rendered(null, "plain-tool");
 				case "tool-lesson_update":
 					if (part !== outlinePart || !lessonSession) return rendered(null, "plain-tool");
 					return rendered(<div key={pi} className="my-3">
@@ -2049,7 +2033,6 @@ export function Chat({
 			if (part.type !== "step-start") return node;
 			return <Fragment key={`step-${pi}`}>
 				{part.sourceMessageId && !sourceTextParts.has(part.sourceMessageId) && <span id={messageAnchorId(part.sourceMessageId)} />}
-				{renderSideEntry(entries?.get(pi))}
 				{teach === pi ? <PhaseDivider phase="teach" /> : dividers.has(pi) ? <Separator className="my-3" /> : null}
 			</Fragment>;
 		});
@@ -2085,7 +2068,7 @@ export function Chat({
 				<LessonNavigation
 					session={lessonSession}
 					mode={lessonLayout.lessonDrawerMode}
-					width={lessonLayout.lessonDrawerWidth}
+					width={lessonLayout.lessonDrawerWidth} maxWidth={lessonLayout.drawerMaxWidth} onResize={setDrawerWidth}
 					onOpenPlan={() => setPlanOpen(true)}
 					onClose={() => setLessonDrawerOpen(false)}
 				/>
@@ -2203,9 +2186,6 @@ export function Chat({
 							{!lessonLayout.compactHeader && <span className="hidden lg:inline">Side questions</span>}
 						</Button>
 					</Hint>}
-					{/* The plan chip (owner, plan-placement round): session-level
-					    structure beside the phase chip — access to the full-DAG popup
-					    at every width; the marginalia is the wide-screen glance view. */}
 					{planTree && (
 						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} action="toggle-plan-popup" side="bottom">
 							<button
@@ -2280,7 +2260,7 @@ export function Chat({
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<ConversationContent className="min-h-full gap-0 p-0" style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}>
-						<div ref={transcriptColumnRef} data-session-find-root="" className={`${COLUMN} flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col gap-4 pt-4`}>
+						<div ref={transcriptColumnRef} data-session-find-root="" className={`${COLUMN} flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col gap-2 pt-4`}>
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
 									title="New session"
@@ -2388,7 +2368,7 @@ export function Chat({
 											<div
 												data-testid="user-message" data-learner-passage="" data-transcript-row=""
 												data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
-												className="my-2 w-full rounded-lg bg-card/80 px-4 py-2.5 font-ui text-xs"
+												className="mt-2 w-full rounded-lg bg-card/80 px-4 py-2.5 font-ui text-xs"
 											>
 												<div className="mb-0.5 font-medium uppercase tracking-wide text-muted-foreground">You</div>
 												<div className="lh-prose whitespace-pre-wrap text-foreground">
@@ -2402,7 +2382,6 @@ export function Chat({
 									<MessageContent className="w-full">
 											{renderAssistantParts(m, mi)}
 										</MessageContent>
-										{m.role === "assistant" && renderSideEntry(sideEntries.get(m.id)?.get(m.parts.length))}
 									</Message>
 									)}
 								</Fragment>
@@ -2983,7 +2962,7 @@ export function DockOverlay({
 	/** The model control's pass-through (the stats bar hosts it). */
 	chatId: string;
 	onModelChange: (model: string | undefined) => void;
-	/** Reports the dock's settled height (block + gradient), and on a
+	/** Reports the dock's settled height, and on a
 	 *  shrinking exit from a docked question/problem, the current viewport's
 	 *  lower edge in transcript coordinates. */
 	onReserve: (height: number, exitFloor?: number) => void;
@@ -3224,7 +3203,7 @@ export function DockOverlay({
 		previousOwner.current = ownsDock;
 	}, [ownsDock]);
 	const offer = useCallback((blockH: number) => {
-		const next = blockH + GRADIENT_H;
+		const next = blockH;
 		const prev = reserveRef.current;
 		if (next <= prev + 0.5 && pendingRef.current) return;
 		const scroll = measuringExit.current && next < prev ? scrollRef.current : null;
@@ -3396,7 +3375,7 @@ export function DockOverlay({
 		return () => el.removeEventListener("scroll", onScroll);
 	}, [scrollRef, scrollToBottom]);
 
-	// The settled block height (gradient excluded), offered to the spacer.
+	// The settled block height, offered to the spacer.
 	// Only ever called with NATURAL heights — never the animated mid-morph
 	// value (the iso effect's getAnimations guard wraps every call).
 	const measureBlock = () => {
@@ -3444,8 +3423,7 @@ export function DockOverlay({
 
 	return (
 		<div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ right: sbInset }}>
-			<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
-			<div ref={blockRef} className="relative bg-background pb-5">
+			<div ref={blockRef} className="relative bg-background pt-3 pb-3">
 				<div ref={dockRef} data-dock-width={adaptedW ?? undefined} className={DOCK} style={adaptedW ? { maxWidth: adaptedW } : undefined}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
@@ -3558,17 +3536,6 @@ export function DockOverlay({
 						chatId={chatId}
 						onModelChange={onModelChange}
 					/>
-					{/* The scroll-down disc (moved here from the Conversation,
-					    owner refinement round 2026-09-24): anchored to the BLOCK's
-					    top edge — above the composer shell AND the stats row, in
-					    the gradient's transparent band — so it never overlaps
-					    any dock element. Because the anchor is the block itself
-					    (not the scroller's bottom), it rides every height change
-					    LIVE: typing growth, a pending question expanding the
-					    band, the 180ms fold morph. pointer-events-auto: the
-					    overlay is none by default. The isAtBottom/scrollToBottom
-					    context still reaches it — DockOverlay is a Conversation
-					    child. */}
 					<ConversationScrollButton className="pointer-events-auto bottom-full mb-2" />
 				</div>
 				{/* The plan marginalia (owner, plan-placement round): the bare

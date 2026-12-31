@@ -103,7 +103,7 @@ export async function assertModalKnowledgePicker(page) {
 export async function verifySessionHelperShortcutOwnership({ page, chord, openSurface, closeSurface }) {
 	const helperSelector = '[data-testid="side-thread-popover"]';
 	const inputSelector = '[data-testid="side-thread-input"]';
-	const nativeEntry = '[data-testid="side-conversation-button"]';
+	const nativeEntry = '[data-testid="side-question-toggle"]';
 	const draft = "Registry shortcut retained helper draft";
 	assert.equal(await page.$(helperSelector), null, "Start with the native helper closed");
 	await page.focus(nativeEntry); await chord("j");

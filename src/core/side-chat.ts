@@ -24,7 +24,6 @@
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ChatRecord, SideChatAnchor, SideChatMessage, SideChatThread } from "./contracts/chat.ts";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
-import type { LhViewMessage, LhViewPart } from "./view.ts";
 import {
 	activeProblemOf,
 	failedOutputCallIds,
@@ -99,32 +98,6 @@ function scanSideSegments(messages: readonly LhMessage[]) {
 export function sideSegmentId(messages: readonly LhMessage[], sourceMessageId?: string): string | null {
 	const segments = scanSideSegments(messages);
 	return sourceMessageId ? segments.byMessage.get(sourceMessageId) ?? null : segments.current;
-}
-
-/** Native answer results do not break the continuous assistant view group.
- * Put one quiet entry at each segment boundary within that group, not merely
- * one at the group's end. The final entry is keyed by parts.length. */
-export function sideEntryPoints(messages: readonly LhMessage[], view: readonly LhViewMessage[]): ReadonlyMap<string, ReadonlyMap<number, string>> {
-	const { byMessage } = scanSideSegments(messages);
-	const forParts = (parts: readonly LhViewPart[]) => {
-		const entries = new Map<number, string>();
-		let source: string | null = null;
-		let visible = false;
-		for (const [index, part] of parts.entries()) {
-			if (part.type === "step-start") {
-				const next = byMessage.get(part.sourceMessageId ?? "") ?? null;
-				if (next !== source) {
-					if (source && visible && !source.startsWith("c_")) entries.set(index, source);
-					source = next; visible = false;
-				}
-			}
-			visible ||= (part.type === "text" && !!part.text?.trim()) || !!part.pluginQuestion || !!part.pluginProblem || part.type === "tool-problem" ||
-				(part.type.startsWith("tool-") && (QUESTION_TOOLS as readonly string[]).includes(part.type.slice(5)));
-		}
-		if (source && visible && !source.startsWith("c_")) entries.set(parts.length, source);
-		return entries;
-	};
-	return new Map(view.filter((message) => message.role === "assistant").map((message) => [message.id, forParts(message.parts)]));
 }
 
 function replyState(message: SideChatMessage): string {
