@@ -148,8 +148,8 @@ export function activate(ctx) {
 		await page.locator(action).click();
 	};
 	const selectOther = () => page.$eval('[role="tab"][aria-selected="false"]', element => element.click());
-	const selectTab = title => page.evaluate(title => [...document.querySelectorAll('[data-right-panel] [role="tab"]')].find(tab => tab.textContent === title).click(), title);
-	const tabTitles = () => page.$$eval('[data-right-panel] [role="tab"]', tabs => tabs.map(tab => tab.textContent));
+	const selectTab = title => page.evaluate(title => [...document.querySelectorAll('[data-right-panel-header] [role="tab"]')].find(tab => tab.textContent === title).click(), title);
+	const tabTitles = () => page.$$eval('[data-right-panel-header] [role="tab"]', tabs => tabs.map(tab => tab.textContent));
 	const settleMotion = () => page.waitForFunction(() => !document.querySelector('[data-right-panel][data-right-panel-motion]'));
 	const tabChord = async (...modifiers) => {
 		for (const modifier of modifiers) await page.keyboard.down(modifier);
@@ -312,19 +312,19 @@ export function activate(ctx) {
 			// hit test alone cannot see the synthetic native controls.
 			sample(); phase = 'show'; reveal.click(); let value = sample();
 			if (reverse) {
-				while (value.motion && value.panelWidth < overlay / 2 && performance.now() - start < 1000) value = await next();
+				while (value.motion && performance.now() - start < 50) value = await next();
 				if (value.motion) {
-					const peak = value.panelWidth;
+					const hideAt = performance.now();
 					phase = 'hide'; panel.querySelector('[aria-label="Hide right panel"]').click(); value = sample();
-					while (value.motion && value.panelWidth > peak - 4 && performance.now() - start < 1000) value = await next();
+					while (value.motion && performance.now() - hideAt < 50) value = await next();
 					if (value.motion) { phase = 'reshow'; reveal.click(); value = sample(); }
 				}
 			}
 			while (value.motion && performance.now() - start < 1000) value = await next();
 			return samples;
 		}, overlay, reverse);
-		assert.ok(samples.some(s => s.motion && s.panelWidth < overlay) && samples.some(s => s.motion && s.panelWidth >= overlay) && !samples.at(-1).motion && !samples.at(-1).hidden,
-			`${label}: proof must span the actual split motion through its settled width: ${JSON.stringify(samples)}`);
+		assert.ok(samples.every(s => s.hidden ? s.panelWidth <= 1 : s.panelWidth >= overlay) && samples.some(s => s.motion) && !samples.at(-1).motion && !samples.at(-1).hidden,
+			`${label}: the split must reach its final width immediately during the fade: ${JSON.stringify(samples)}`);
 		if (reverse) assert.ok(samples.some(s => s.phase === 'hide' && s.motion && s.hidden) && samples.some(s => s.phase === 'reshow' && s.motion && !s.hidden && s.ms >= 220),
 			`${label}: reversal must preserve the new motion marker past the original Show timer: ${JSON.stringify(samples)}`);
 		const startJumps = samples.filter((s, i) => i > 0 && ['show', 'reshow'].includes(s.phase) && s.phase !== samples[i - 1].phase && s.closeRight > samples[i - 1].closeRight + 0.5);
@@ -585,12 +585,17 @@ export function activate(ctx) {
 	console.log("Native question and real panel controls own their local keys independently");
 	await goto("/chat/chat_panel_teach"); await actionReady();
 	await click('[data-testid="side-question-toggle"]'); await visible(helper); await page.type(helper, "Native retained draft");
-	await click('[aria-label="Dock side conversation"]'); await visible('[data-testid="side-thread-panel"]');
+	if (await page.$('[aria-label="Dock side conversation"]')) await click('[aria-label="Dock side conversation"]'); await visible('[data-testid="side-thread-panel"]');
 	assert.equal(await check("Native-only split"), 352);
 	assert.equal(await page.$eval('[data-right-panel-header]', e => e.getBoundingClientRect().height), 60);
 	assert.equal(await page.$eval('[aria-label="Hide right panel"]', e => e.getBoundingClientRect().height), 36);
 	assert.equal(await page.$eval('[data-right-panel-header] [role="tab"]', e => e.textContent), 'Side question');
 	assert.equal(await page.$('[data-testid="side-thread-panel"] [data-testid="side-thread-header"]'), null);
+	assert.equal(await page.$eval(helper, e => e.value), "Native retained draft");
+	await click('[aria-label="New side question"]');
+	assert.equal(await page.$eval(helper, e => e.value), "");
+	await page.type(helper, "Other draft");
+	await click('[aria-label="Close current question tab"]');
 	assert.equal(await page.$eval(helper, e => e.value), "Native retained draft");
 	await click('[aria-label="Hide right panel"]'); await page.waitForSelector(panel, { hidden: true });
 	assert.ok(await page.$eval('[data-right-panel]', e => e.hasAttribute('data-right-panel-motion') && e.inert && e.hidden && getComputedStyle(e).transitionDuration.includes('0.2s')));
@@ -598,13 +603,13 @@ export function activate(ctx) {
 		const timing = selector => getComputedStyle(document.querySelector(selector)).transitionTimingFunction;
 		return [timing('aside.sidebar-motion'), timing('[data-right-panel]'), timing('[data-right-panel-reveal]')];
 	}), Array(3).fill('cubic-bezier(0.4, 0, 0.2, 1)'), 'explicit motion uses the left sidebar easing on pane and reveal');
-	await page.waitForFunction(() => { const w = document.querySelector('[data-right-panel]').getBoundingClientRect().width; return w > 1 && w < 352; });
+	assert.equal(await page.$eval('[data-right-panel]', e => getComputedStyle(e).transitionProperty), 'opacity');
 	await settleMotion();
 	assert.equal(await page.$eval('[data-right-panel]', e => e.getBoundingClientRect().width + parseFloat(getComputedStyle(e).marginLeft)), 0);
 	assert.equal(await page.$eval(helper, e => e.value), 'Native retained draft');
 	await click('[aria-label="Show right panel"]'); await visible(helper);
 	assert.ok(await page.$eval('[data-right-panel]', e => e.hasAttribute('data-right-panel-motion') && !e.inert && !e.hidden));
-	await page.waitForFunction(() => { const w = document.querySelector('[data-right-panel]').getBoundingClientRect().width; return w > 1 && w < 352; });
+	assert.equal(await page.$eval('[data-right-panel]', e => getComputedStyle(e).transitionProperty), 'opacity');
 	await settleMotion();
 	await clickPanelAction(); await check("Native/plugin coexistence");
 	assert.equal(await page.$eval('[data-right-panel-header]', e => e.getBoundingClientRect().height), 60);
@@ -833,7 +838,7 @@ export function activate(ctx) {
 	assert.deepEqual(await tabTitles(), ['Showcase reader'], 'the native action remembers its exact session opening');
 	assert.deepEqual(await panelState(), { checked: false, selected: ['a'], confidence: 50 }, 'returning mounts fresh reader controls');
 	await click('[aria-label="Close Showcase reader"]');
-	await click('[data-testid="side-question-toggle"]'); await click('[aria-label="Dock side conversation"]'); await visible(panel);
+	await click('[data-testid="side-question-toggle"]'); if (await page.$('[aria-label="Dock side conversation"]')) await click('[aria-label="Dock side conversation"]'); await visible(panel);
 	for (let n = 0; n < 4; n++) await click('[aria-label="Panel proof"]');
 	await check('Many panel tabs');
 	const slot = '[data-right-panel-tab-slot]:not([hidden])';
@@ -928,8 +933,7 @@ export function activate(ctx) {
 	await assertPlanFit();
 	await page.setViewport({ width: 1440, height: 900 }); await check('Plan restored browser split'); await assertPlanFit();
 	await click(planClose); await page.waitForSelector(planFrame, { hidden: true });
-	// Sidebar suppression is Electron-specific; simulate its UA in a new
-	// renderer and the smallest zoomed CSS viewport (640 physical / 2).
+	// Simulate the desktop shell and its smallest zoomed CSS viewport.
 	await page.setUserAgent(`${await browser.userAgent()} Electron/fixture`);
 	const mockExpansion = () => page.evaluate(() => {
 		window.panelExpansionRequests = [];
@@ -946,33 +950,19 @@ export function activate(ctx) {
 	assert.ok(Math.abs(await check('Reloaded native split') - desired) < 2);
 	await page.type(helper, 'Retained at narrow desktop');
 	await clickPanelAction(); await syntheticWco(184);
-	await focusMenu(); await page.setViewport({ width: 928, height: 750 }); await waitHidden(); await delay(500);
-	assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Show right panel');
-	assert.equal(await page.$('[role="menu"]'), null);
-	assert.deepEqual(await requests(), [], 'suppression does not request resize');
-	// The probe is live while hidden: an overlay-only change can restore
-	// the panel with no click and no frame resize.
-	await syntheticWco(0); await check('Desktop overlay-only auto-restore');
-	assert.deepEqual(await requests(), []);
-	await syntheticWco(184); await waitHidden();
-	await click('[aria-label="Show right panel"]'); assert.deepEqual(await requests(), [1020], 'expansion accounts for open sidebar plus WCO minimum and rounding margin');
-	await waitHidden(); await page.setViewport({ width: 1020, height: 750 }); await check('Desktop minimum with sidebar');
-	const minimum = await bounds(); assert.ok(minimum.main.width >= 319 && minimum.panel.width >= 407);
-	await assertPanelChromeClear(184, ['[aria-label="Hide right panel"]', '[aria-label="Close Showcase reader"]', '[aria-label="Close side conversation"]']);
-	await syntheticWco(69); await page.setViewport({ width: 320, height: 600 }); await waitHidden(); await delay(500);
-	assert.ok(await page.$eval('[data-page-frame]', e => Math.abs(e.clientWidth - 320) < 2), 'Electron sidebar auto-collapses');
-	assert.equal(await page.$eval('[data-right-panel-wco-probe]', e => e.getBoundingClientRect().width), 69, 'overlay stays measured even while hidden');
-	await click('[aria-label="Show right panel"]'); assert.deepEqual(await requests(), [1020, 617]); await waitHidden();
-	await page.setViewport({ width: 617, height: 600 }); await check('Desktop zoomed minimum without sidebar');
-	const narrow = await bounds(); assert.ok(narrow.main.width >= 319 && narrow.panel.width >= 292);
-	await selectOther(); await visible(helper);
+	await page.setViewport({ width: 928, height: 750 }); await visible(panel);
+	await syntheticWco(69); await page.setViewport({ width: 320, height: 600 });
+	await visible('[data-side-sheet]:not([hidden])');
+	await selectTab('Side question'); await visible(helper);
 	assert.equal(await page.$eval(helper, e => e.value), 'Retained at narrow desktop');
+	assert.ok(await page.$eval(panel, e => Math.abs(e.clientWidth - 320) < 2));
+	assert.deepEqual(await requests(), [], 'the side sheet works without expanding the window');
 	await click('[aria-label="Hide right panel"]'); await waitHidden();
 	await page.setViewport({ width: 320, height: 600 }); await delay(350);
 	await page.setViewport({ width: 1440, height: 900 }); await delay(500); await waitHidden();
 	await click('[aria-label="Show right panel"]'); await check('Explicit reopen after resize');
-	assert.deepEqual(await requests(), [1020, 617], 'no autoresize loop or expansion when already ample');
-	console.log('Desktop suppression retains content, user intent, focus and actual width minima');
+	assert.deepEqual(await requests(), [], 'no expansion when already ample');
+	console.log('Desktop sheet retains content and respects explicit hide on resize');
 	// At the same cramped geometry verify actual pointer hit priority, not
 	// merely the rail's parent rect: its nonwrapping children may overflow.
 	const narrowReveal = async (route, label, graph, session = false) => {
@@ -980,7 +970,7 @@ export function activate(ctx) {
 		await goto(route); await mockExpansion(); await click('[aria-label="Panel proof"]'); await visible(panel);
 		const coverClose = '[data-page-surface-frame][aria-label="Panel proof cover"] [data-page-surface-corner-close]';
 		const proofDraft = `${activeEntry} input[aria-label^="Proof draft "]`;
-		const chromeLess = route === '/' || route === '/chat/new';
+		const chromeLess = route === '/knowledge' || route === '/chat/new';
 		if (chromeLess) {
 			await click('[aria-label="Panel proof cover"]'); await visible(coverClose);
 			await assertCoverCloseClear(coverClose);
@@ -1074,11 +1064,11 @@ export function activate(ctx) {
 		if (chromeLess) assert.equal(await page.$eval(proofDraft, e => e.value), 'Still interactive beside cover');
 		console.log(`${label} narrow reveal hit target passed`);
 	};
-	await narrowReveal('/', 'Graph', true);
+	await narrowReveal('/knowledge', 'Graph', true);
 	// Change only the scratch app's graph setting to exercise actual minimal
 	// Home (not a mock rail), then re-enter with the same panel fixture.
 	assert.equal(await page.evaluate(async () => (await fetch('/api/settings/graph', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rendering: false }) })).status), 200);
-	await narrowReveal('/', 'Minimal Home', true);
+	await narrowReveal('/knowledge', 'Minimal Home', true);
 	assert.ok(await page.$('[data-testid="open-chain-table"]'), 'minimal Home chrome mounted');
 	await narrowReveal('/chat/new', 'New Draft', false);
 	await narrowReveal('/plugins/ui-showcase/gallery', 'Plugin view', false);
@@ -1157,7 +1147,7 @@ export function activate(ctx) {
 	const reading = '[aria-label="Saved reading draft"]', docked = '[data-testid="side-thread-panel"]';
 	await click('[aria-label="Remembered panels"]'); await visible(reading);
 	await click('[data-testid="side-question-toggle"]'); await visible(helper);
-	await click('[aria-label="Dock side conversation"]'); await visible(docked);
+	if (await page.$('[aria-label="Dock side conversation"]')) await click('[aria-label="Dock side conversation"]'); await visible(docked);
 	assert.equal(await activeTitle(), 'Side question');
 	const savedPracticeSelection = () => page.evaluate(() => {
 		const { active, recent } = JSON.parse(localStorage.getItem('lh:right-panel-layout')).views.find(view => view.key[1] === 'chat_panel_practice').layout;

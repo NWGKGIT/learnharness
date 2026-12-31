@@ -1,0 +1,227 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Electron merged chrome (owner, 2026-09-17). The system title bar is
+   hidden (macOS hiddenInset; Windows/Linux hidden + native controls
+   overlay in electron/main.cjs); the app's 60px bands are the drag surface.
+   Everything here is inert in the plain browser — it keys off <html class="lh-electron">, which
+   SidebarProvider sets after mount when it detects the Electron shell.
+
+   - .lh-drag        window-drag region — on a dedicated mask div in
+                       home.tsx placed FIRST in the page DOM (the mask
+                       resolves by DOM order, not z-index: no-drag subtracts
+                       only regions added earlier in the tree)
+   - .lh-no-drag     carve-out for interactive elements inside a drag band
+                       (native interactive elements carve out AUTOMATICALLY —
+                       see the auto carve-out rule below; manual use is for
+                       clickable non-natives only)
+   - .lh-lights-gutter  the sidebar LH band's traffic-light gutter: lights
+                       end at x≈68, the wordmark starts at 80px (5rem)
+   - .lh-closed-toggle  same gutter for the sidebar toggle when the sidebar
+                       is closed — the lights are static, the toggle moves
+   ───────────────────────────────────────────────────────────────────────── */
+.lh-electron .lh-drag {
+	-webkit-app-region: drag;
+}
+.lh-electron .lh-no-drag {
+	-webkit-app-region: no-drag;
+}
+/* THE AUTO CARVE-OUT (owner standardization ruling, 2026-09-29 night):
+   inside a drag band, every NATIVE interactive element is automatically
+   a no-drag island — "draggable anywhere that is not a clickable
+   element" becomes structural, not per-child discipline. TopBar
+   contents can differ arbitrarily; buttons/inputs/links always stay
+   clickable with zero opt-out bookkeeping. Manual .lh-no-drag remains
+   only for clickable NON-native elements (spans/divs with onClick —
+   e.g. the graph chrome's control column). */
+.lh-electron .lh-drag :is(button, input, textarea, select, a, summary, [contenteditable]) {
+	-webkit-app-region: no-drag;
+}
+/* 92px = measured lights' right edge (~75pt) + the lights' own 16px
+   inset from the window edge — comfortable, symmetric air (owner).
+   PHYSICAL-CONSTANT under zoom (owner round 7, 2026-10-05): ⌘±/⌘0 scale
+   every CSS px by the zoomFactor while the native lights never move —
+   so these lengths DIVIDE by --lh-zoom (published by the renderer from
+   the lh:zoom IPC) to render at the same physical size at every zoom.
+   The graph button stays glued next to the lights zoomed in; nothing
+   slides under them zoomed out. Default 1 until the first push lands. */
+.lh-electron {
+	--lh-zoom: 1;
+}
+.lh-electron[data-lh-platform="darwin"] {
+	/* Shared with floating-panel clearance; physical dimensions, before zoom. */
+	--lh-traffic-lights-width: 92px;
+	--lh-traffic-lights-height: 60px;
+}
+.lh-electron[data-lh-platform="darwin"] .lh-lights-gutter {
+	padding-left: calc(var(--lh-traffic-lights-width) / var(--lh-zoom));
+}
+.lh-electron[data-lh-platform="darwin"] .lh-closed-toggle {
+	margin-left: calc(var(--lh-traffic-lights-width) / var(--lh-zoom));
+}
+/* Picker headers have no sidebar-reopen control. Clear only the portion of
+   the physical traffic-light gutter that actually overlaps their pane;
+   an open sidebar already moves the main pane beyond the native buttons. */
+.lh-electron[data-lh-platform="darwin"] .lh-native-window-clearance {
+	padding-left: calc(0.75rem + max(0px, calc(92px / var(--lh-zoom) - var(--lh-header-left, 0px))));
+}
+
+/* Windows/Linux Window Controls Overlay: Chromium publishes the usable
+   titlebar rectangle in CSS coordinates (including resize/zoom changes).
+   Reserve the native buttons' actual right-side extent, no fixed width
+   and no second zoom division. The env fallbacks make fullscreen/absent
+   overlay a zero gutter. Keep this independent of .lh-drag: rename mode
+   still needs to clear the native buttons when dragging is disabled. */
+.lh-electron:is([data-lh-platform="win32"], [data-lh-platform="linux"]) {
+	--lh-wco-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+.lh-electron .lh-wco-gutter {
+	/* Only the bar's actual overlap with the native controls, never more
+	   than the overlay's width. A transient overflow must not inflate the
+	   padding and feed back into the measured header width. */
+	padding-right: calc(0.75rem + min(var(--lh-wco-right, 0px), max(0px, calc(var(--lh-header-right, 100vw) - 100vw + var(--lh-wco-right, 0px)))));
+}
+/* Panel size changes settle immediately so the transcript reflows once. */
+.lh-right-panel {
+	width: var(--lh-panel-width);
+}
+/* Tailwind's base [hidden] rule is important. Override it in the same
+   layer for collapsed, retained DOM only; inert/aria-hidden still apply. */
+@layer base {
+	.lh-right-panel[hidden][data-right-panel-retained] { display: flex !important; }
+	[data-right-panel-reveal][hidden][data-right-panel-retained] { display: inline-flex !important; }
+}
+.lh-right-panel[data-right-panel-motion] {
+	overflow: hidden;
+	transition-property: opacity;
+	transition-duration: 200ms;
+	transition-timing-function: var(--default-transition-timing-function);
+}
+.lh-right-panel[hidden]:not([data-right-panel-motion]), [data-right-panel-reveal][hidden]:not([data-right-panel-motion]) {
+	visibility: hidden;
+}
+.lh-right-panel[hidden] {
+	overflow: hidden;
+	width: 0;
+	margin-left: -1px;
+	opacity: 0;
+	pointer-events: none;
+}
+[data-right-panel-reveal][data-right-panel-motion] {
+	display: inline-flex;
+	overflow: hidden;
+	transition-property: opacity, color, background-color;
+	transition-duration: 200ms;
+	transition-timing-function: var(--default-transition-timing-function);
+}
+[data-right-panel-reveal][hidden] {
+	width: 0;
+	margin-left: -0.75rem;
+	margin-right: 0;
+	padding-inline: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+[data-right-panel-reveal].lh-wco-reveal[hidden] {
+	margin-left: auto;
+	margin-right: -0.5rem;
+}
+.lh-electron [data-right-panel-header] > header {
+	padding-right: calc(0.75rem + var(--lh-wco-right, 0px));
+}
+/* A visible main-column reveal means the companion is absent and the
+   header reaches the window edge. Reserve the full overlay immediately,
+   including the commit before the ResizeObserver updates a former split. */
+.lh-electron header.lh-wco-gutter:has(> [data-right-panel-reveal]:not([hidden])) {
+	padding-right: calc(0.75rem + var(--lh-wco-right, 0px));
+}
+/* Keep controls reachable even at high zoom or in a narrow split. */
+header > [data-top-bar-flow] {
+	display: flex;
+	flex: 1 1 0%;
+	min-width: 0;
+	align-items: center;
+	gap: 0.75rem;
+	height: 100%;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+}
+/* Scrollbar and nonbutton portions of the genuinely overflowing rail are
+   interactive in Electron too; the ordinary blank drag strip is unchanged. */
+.lh-electron .lh-drag > [data-top-bar-flow][data-top-bar-overflow] {
+	-webkit-app-region: no-drag;
+}
+.lh-wco-floating {
+	right: calc(0.5rem + var(--lh-wco-right, 0px) + var(--lh-panel-reveal-offset, 0px));
+	max-width: max(0px, calc(100% - 5.5rem - var(--lh-wco-right, 0px) - var(--lh-panel-reveal-offset, 0px)));
+}
+/* The reveal control is a flex child, not an absolutely positioned rail.
+   Its own opaque positioned hitbox paints above the Home chrome rail: the
+   graph's deliberately non-wrapping row can overflow its cap at high zoom. */
+.lh-wco-reveal {
+	margin-right: var(--lh-wco-right, 0px);
+}
+
+/* A closed graph rail starts below the floating toggle/native lights band.
+   Like the existing light gutter, its physical clearance survives desktop zoom. */
+.lh-electron[data-lh-platform="darwin"] .lh-plugin-graph-closed {
+	top: max(2.75rem, calc(44px / var(--lh-zoom)));
+}
+
+/* The chrome-less Home keeps its existing graph/chain controls beside the
+   main header's reveal button, not underneath it. Reserve nothing when empty. */
+[data-page-frame]:has([data-right-panel-reveal]:not([hidden])) [data-graph-right-chrome] {
+	--lh-panel-reveal-offset: 3rem;
+}
+
+/* A chrome-less Home/Draft cover reaches the window drag band. Its pinned
+   close must clear the native overlay when the companion is absent, and
+   leave the floating reveal its own hit target. During explicit Show the
+   companion becomes eligible before its width expands from zero. Keep
+   both reservations through the motion (including the collapsing reveal)
+   to avoid jumping the X into native controls at the start. Ordinary session
+   covers start below the titlebar; a settled companion owns the right edge. */
+[data-page-frame]:has(> [data-right-panel]:is([hidden], [data-right-panel-motion])):has(.lh-wco-reveal) [data-page-surface-corner-close] {
+	right: calc(0.5rem + var(--lh-wco-right, 0px) + var(--lh-panel-reveal-offset, 0px));
+}
+[data-page-frame]:has(.lh-wco-reveal:is(:not([hidden]), [data-right-panel-motion])) [data-page-surface-corner-close] {
+	--lh-panel-reveal-offset: 3rem;
+}
+
+/* Plugin action lists scroll without adding visible chrome to the graph rail. */
+.lh-plugin-scroll {
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+}
+.lh-plugin-scroll::-webkit-scrollbar {
+	display: none;
+}
+
+/* Overlay scroller (components/overlay-scroll.tsx): the native bar is hidden
+   so rows, rules and highlights run to the edge; a thin bar draws on top. */
+.lh-overlay-scroll {
+	scrollbar-width: none;
+}
+.lh-overlay-scroll::-webkit-scrollbar {
+	display: none;
+}
+
+/* A small frame must still allow a side conversation, even if a window
+   manager refuses the desktop shell's request to grow. */
+[data-session-surface]:has(> [data-side-sheet]:not([hidden])) > [data-lesson-chat] {
+	display: none;
+}
+[data-lesson-chat] {
+	container-type: inline-size;
+}
+@container (max-width: 32rem) {
+	[data-lesson-chat] > header, [data-lesson-chat] [data-top-bar-flow] {
+		gap: 0.25rem;
+		padding-left: 0.5rem;
+	}
+	[data-lesson-chat] [data-testid="stats-bar"] {
+		padding-inline: 0;
+	}
+	[data-lesson-chat] [data-testid="phase-chip"] {
+		display: none;
+	}
+}

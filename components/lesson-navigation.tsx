@@ -120,17 +120,17 @@ export function LessonNavigation({
 			style={{ width: `${width}px` }}
 			className={cn(
 				"relative flex h-full shrink-0 flex-col border-r border-border bg-background text-sm",
-				mode === "overlay" && "shadow-xl",
+				mode === "overlay" && "shadow-sm",
 			)}
 		>
 			<SplitHandle orientation="vertical" label="Resize lesson map" min={240} max={maxWidth} value={width}
 				className="absolute inset-y-0 right-0" onResize={onResize} onReset={() => onResize(LESSON_DRAWER_WIDTH)} />
 			<div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
 				<div className="min-w-0">
-					<h2 className="truncate font-ui text-xs font-medium uppercase tracking-wider text-foreground">
+					<h2 className="truncate font-ui text-xs font-medium text-foreground">
 						Lesson map
 					</h2>
-					<p className="truncate font-ui text-[11px] text-muted-foreground">
+					<p className="truncate font-ui text-xs text-muted-foreground">
 						{phaseLabels[session.phase]}
 						{summary.total > 0 && ` · ${summary.demonstrated}/${summary.total} mastered`}
 					</p>
@@ -165,7 +165,7 @@ export function LessonNavigation({
 							<h3 className="font-prose text-sm font-semibold text-foreground">
 								{currentSection.title}
 							</h3>
-							<span className="shrink-0 font-ui text-[11px] text-muted-foreground tabular-nums">
+							<span className="shrink-0 font-ui text-xs text-muted-foreground tabular-nums">
 								{session.sectionIndex + 1}/{session.sections.length}
 							</span>
 						</div>
@@ -202,7 +202,7 @@ export function LessonNavigation({
 											</p>
 											<span
 												className={cn(
-													"font-ui text-[11px]",
+													"font-ui text-xs",
 													state === "mastered"
 														? "text-success"
 														: state === "gap" || state === "retest"
@@ -222,7 +222,7 @@ export function LessonNavigation({
 
 				{session.sections.length > 1 && (
 					<section aria-label="All sections" className="space-y-1.5 border-t border-border/60 pt-4">
-						<h3 className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+						<h3 className="font-ui text-xs text-muted-foreground">
 							Sections
 						</h3>
 						<ol className="space-y-1">
@@ -270,7 +270,7 @@ export function LessonNavigation({
 										<li
 											key={entry.revision}
 											className={cn(
-												"flex items-baseline justify-between gap-2 font-ui text-[11px]",
+												"flex items-baseline justify-between gap-2 font-ui text-xs",
 												isCurrent ? "text-foreground" : "text-muted-foreground",
 											)}
 										>
@@ -298,7 +298,7 @@ export function LessonNavigation({
 					type="button"
 					aria-label="Close lesson map"
 					onClick={onClose}
-					className="flex-1 bg-background/50 backdrop-blur-[1px]"
+					className="flex-1 bg-background/50"
 				/>
 			</div>
 		);

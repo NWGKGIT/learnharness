@@ -237,6 +237,11 @@ test("session scroll during submit (real Chrome)", { timeout: 180_000 }, async t
 						});
 						await page.keyboard.press("Backspace");
 					}
+					if (!answer) {
+						await page.keyboard.type("x");
+						await page.keyboard.press("Backspace");
+						assert.equal(await page.$eval(selector, el => el.dataset.empty), "true");
+					}
 					await page.keyboard.type("Synthetic input.");
 					assert.equal(await page.$eval(selector, el => el.textContent.trim()), "Synthetic input.");
 					await bottom(page);
@@ -244,6 +249,7 @@ test("session scroll during submit (real Chrome)", { timeout: 180_000 }, async t
 					assert.ok(before.top > (short ? 0 : 200) && before.total - before.viewport - before.top <= 2, JSON.stringify(before));
 					await page.keyboard.press("Enter");
 					await page.waitForFunction((selector, token) => document.querySelector(selector).textContent.includes(token), {}, columnSelector, firstToken);
+					if (!answer) assert.equal(await page.$eval(selector, el => el.textContent), "");
 					const trace = await page.evaluate(() => window.stopScrollSmokeTrace());
 					const lowest = trace.reduce((a, b) => a.top <= b.top ? a : b);
 					assert.ok(lowest.top >= before.top - 8, `Transcript jumped up ${before.top - lowest.top}px: ${JSON.stringify({ before, lowest })}`);

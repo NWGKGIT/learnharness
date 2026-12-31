@@ -7,7 +7,7 @@ export function isOutline(part: LhViewPart) {
 
 /** A successful set-outline call carries its validated proposal in the transcript. */
 export function LessonOutline({ sections, previous = false }: { sections: LessonSession["sections"]; previous?: boolean }) {
-	return <section className="my-3 space-y-3 text-pretty [overflow-wrap:anywhere]">
+	return <section className="my-2 space-y-2 font-prose text-(length:--lh-prose-size) text-pretty [overflow-wrap:anywhere]">
 		<h3 className="font-medium">{previous ? "Previous outline" : "Lesson outline"}</h3>
 		<ol className="list-decimal space-y-3 pl-5 marker:text-muted-foreground">
 			{sections.map(section => <li key={section.id}>

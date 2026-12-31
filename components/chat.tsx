@@ -16,7 +16,7 @@ import {
 } from "./lesson-layout";
 import { SplitHandle } from "./ui/split-handle";
 import { SegmentedTabs } from "./ui/segmented-tabs";
-import { isOutline, LessonOutline } from "./lesson-outline";
+import { isOutline, LessonOutline } from "./lesson/lesson-outline";
 import { lessonPlan, lessonPlanStatuses, userFacingTextOf } from "@/src/core";
 import { usePlugins } from "./plugins";
 import { PluginSubmissionRunner, SubmissionModelEpoch, type SubmissionAttempt } from "./plugin-submission-runner";
@@ -90,7 +90,7 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, CodeIcon, DumbbellIcon, ListTreeIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { StepForwardIcon, CodeIcon, DumbbellIcon, ListTreeIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
@@ -109,7 +109,7 @@ import { CitationActionsContext, type CitationActions } from "@/components/citat
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
-import { SideQuestionTabs } from "./side-question-tabs";
+import { SideQuestionTabs } from "./side-questions/side-question-tabs";
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
@@ -271,7 +271,7 @@ function SystemLine({ children, testId }: { children: React.ReactNode; testId?: 
  * host-managed submission evaluation. The spinner keeps its identity. */
 export function PendingTurnIndicator({ evaluating }: { evaluating: boolean }) {
 	return (
-		<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+		<span className="flex items-center gap-2 font-ui text-xs font-medium text-muted-foreground">
 			<BrailleSpinner label={evaluating ? "Evaluating" : "Thinking"} />
 			<Shimmer duration={1}>{evaluating ? "EVALUATING…" : "THINKING…"}</Shimmer>
 		</span>
@@ -1965,7 +1965,7 @@ export function Chat({
 										: input?.title ?? "Coding exercise"}
 								</span>
 								{lang && (
-									<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+									<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
 										{lang}
 									</span>
 								)}
@@ -2123,7 +2123,7 @@ export function Chat({
 								data-plugin-chrome-title
 								aria-label="Session title"
 								title="Rename this session"
-								className="lh-no-drag min-w-0 max-w-[70%] shrink bg-transparent font-title text-3xl tracking-tight caret-current outline-none [field-sizing:content]"
+								className="lh-no-drag min-w-0 max-w-[70%] shrink bg-transparent font-title text-3xl caret-current outline-none [field-sizing:content]"
 							/>
 							{/* flex-1 spacer during rename too, so the chips stay at
 							    the right edge; clicks here commit via the header
@@ -2146,7 +2146,7 @@ export function Chat({
 							}}
 							data-plugin-chrome-title
 							className={cn(
-								"lh-no-drag -mx-1.5 min-w-0 shrink cursor-text truncate rounded-md px-1.5 text-left font-title tracking-tight transition-colors hover:bg-accent",
+								"lh-no-drag -mx-1.5 min-w-0 shrink cursor-text truncate rounded-md px-1.5 text-left font-title transition-colors hover:bg-accent",
 								lessonLayout.compactHeader ? "text-xl" : "text-2xl xl:text-3xl",
 							)}
 						>
@@ -2173,7 +2173,7 @@ export function Chat({
 								)}
 							>
 								<ListTreeIcon className="size-3.5" aria-hidden="true" />
-								{!lessonLayout.compactHeader && <span className="hidden xl:inline">Outline</span>}
+								{!lessonLayout.compactHeader && <span className="hidden xl:inline">Lesson map</span>}
 							</Button>
 						</Hint>
 					)}
@@ -2195,7 +2195,7 @@ export function Chat({
 									setPlanOpen((open) => !open);
 								}}
 								className={cn(
-									"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+									"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
 									planOpen
 										? "border-border bg-accent text-foreground"
 										: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
@@ -2241,7 +2241,7 @@ export function Chat({
 							data-testid="phase-chip"
 							data-phase="practice"
 							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium text-muted-foreground"
 						>
 							<DumbbellIcon className="size-3" />
 							Practice
@@ -2314,9 +2314,9 @@ export function Chat({
 													<div
 														key={pi}
 														data-testid="practice-next-line"
-														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
+														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium text-muted-foreground"
 													>
-														<ArrowRightIcon className="size-3" />
+														<StepForwardIcon className="size-3" />
 														Next problem
 													</div>
 												);
@@ -2368,7 +2368,7 @@ export function Chat({
 												data-older-transcript-row={mi < newestTurnFrom ? "" : undefined}
 												className="mt-2 w-full rounded-lg bg-card/80 px-4 py-2.5 font-ui text-xs"
 											>
-												<div className="mb-0.5 font-medium uppercase tracking-wide text-muted-foreground">You</div>
+												<div className="mb-0.5 font-medium text-muted-foreground">You</div>
 												<div className="lh-prose whitespace-pre-wrap text-foreground">
 													<PathText text={rawText} />
 												</div>
@@ -2414,7 +2414,7 @@ export function Chat({
 						    the THINKING placeholder by construction (the gate sits
 						    BEFORE beginTurn; the settle kick runs after endTurn). */}
 							{compacting && (
-								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<span className="flex items-center gap-2 font-ui text-xs font-medium text-muted-foreground">
 									<BrailleSpinner label="Compacting context" />
 									<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
 								</span>
@@ -2483,7 +2483,7 @@ export function Chat({
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
-					plan={hasPlan ? lessonSession ? <button type="button" className="text-xs underline" onClick={() => setPlanOpen(true)}>Open lesson map</button> : <PlanMarginalia messages={messages} /> : undefined}
+					plan={hasPlan && !lessonSession ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
 					readingThinking={readingThinkingSeed.value}
@@ -3405,7 +3405,7 @@ export function DockOverlay({
 							claim={revealPending}
 						/>
 					)}
-					<div ref={shellRef} data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
+					<div ref={shellRef} data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-sm">
 						{preparationStatus}
 						{/* Include descendant margins (notably practice thinking's
 						    bottom margin) in the natural content measurement. */}
@@ -3498,12 +3498,13 @@ export function DockOverlay({
 <button
 						type="button"
 						data-testid="plan-marginalia"
+						disabled={!expanded || flankW < MARGIN_MIN_W}
 						onClick={onOpenPlan}
 						style={{ left: `calc(50% + ${dockW / 2 + MARGIN_GAP}px)` }}
-						className={`absolute bottom-5 right-4 top-0 cursor-pointer transition-[filter,opacity] duration-300 ease-out ${
+						className={`absolute bottom-5 right-4 top-0 cursor-pointer transition-opacity duration-150 ease-out ${
 							expanded && flankW >= MARGIN_MIN_W
-								? "pointer-events-auto opacity-100 blur-0"
-								: "pointer-events-none opacity-0 blur-md"
+								? "pointer-events-auto opacity-100"
+								: "pointer-events-none opacity-0"
 						}`}
 					>
 						{plan}

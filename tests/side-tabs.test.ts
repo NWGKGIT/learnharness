@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectSideTab, closeSideTab, type SideTabs } from "../components/side-tabs.ts";
+import { selectSideTab, closeSideTab, type SideTabs } from "../components/side-questions/side-tabs.ts";
 
 test("the limit applies to open tabs, not follow-ups or saved conversations", () => {
 	let tabs: SideTabs = { open: [] };

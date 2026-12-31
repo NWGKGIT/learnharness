@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRightIcon, BookOpenIcon, FlameIcon } from "lucide-react";
+import { BookOpenIcon, FlameIcon } from "lucide-react";
 import { learningModes, LearningModePicker } from "./learning-mode";
 import { DraftShell } from "./new-session";
 import { SetupDialog } from "./setup-dialog";
@@ -167,7 +167,7 @@ export function LearningHome({
 						</div>
 						{recentLessons.length > 0 && (
 							<div className="flex flex-wrap items-center gap-1.5">
-								<span className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+								<span className="font-ui text-xs text-muted-foreground">
 									Resume
 								</span>
 								{recentLessons.map((item) => (
@@ -177,7 +177,6 @@ export function LearningHome({
 										className="inline-flex max-w-56 items-center gap-1 rounded-md border border-border/60 bg-card/60 px-2 py-0.5 font-prose text-xs text-muted-foreground transition-colors hover:border-border hover:text-foreground"
 									>
 										<span className="truncate">{item.title}</span>
-										<ArrowRightIcon className="size-3 shrink-0 opacity-60" aria-hidden="true" />
 									</Link>
 								))}
 							</div>

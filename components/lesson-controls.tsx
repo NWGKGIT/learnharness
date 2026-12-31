@@ -106,7 +106,9 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 			aria-label="Lesson progress"
 			className={
 				hasActions
-					? "my-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-y border-border/60 py-3 font-ui text-xs"
+					? outline
+						? "mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-prose text-sm"
+						: "my-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-y border-border/60 py-3 font-ui text-xs"
 					: "my-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/40 pt-3 font-ui text-xs"
 			}
 		>
@@ -123,7 +125,7 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 					</span>
 				)}
 				{summary && summary.total > 0 && (
-					<span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+					<span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
 						{summary.demonstrated > 0 && (
 							<span className="inline-flex items-center gap-1 text-success">
 								<CheckCircle2Icon className="size-3" aria-hidden="true" />
@@ -139,13 +141,13 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 					</span>
 				)}
 				<Hint label={mode.description} side="top">
-					<span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+					<span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
 						{mode.label}
 					</span>
 				</Hint>
 				{phase === "complete" && (
 					<Link
-						className="text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+						className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 						href={entryPoint === "grill" ? "/grill" : "/learn"}
 					>
 						New {entryPoint === "grill" ? "grill" : "lesson"}

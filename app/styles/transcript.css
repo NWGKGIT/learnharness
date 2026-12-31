@@ -1,0 +1,160 @@
+/* Transcript width (Appearance → Transcript width; session pages). The
+   setting X (rem, on <html> as --lh-transcript-max) is a DOCK-container
+   width: at X the transcript's text column lines up with the edges of a
+   bottom-region card X wide (its px-4 + borders), so the column box is
+   X - 2rem of content plus its own px-6 (3rem). Unset = Full: the calc is
+   invalid at computed-value time and max-width falls back to none. */
+.lh-transcript-column {
+	max-width: calc(var(--lh-transcript-max) + 1rem);
+}
+
+/* Keep the portaled stats panel centered above its trigger where it fits.
+   A browser without anchor positioning gets a viewport-centered panel
+   above the bottom stats row instead. The top inset and stretch cap let
+   even a tall panel scroll within the available space. */
+.lh-stats-detail {
+	--lh-stats-detail-width: min(18rem, calc(100vw - 1rem));
+	position: fixed;
+	top: 0.5rem;
+	bottom: 3rem;
+	bottom: anchor(top, 3rem);
+	left: calc((100vw - var(--lh-stats-detail-width)) / 2);
+	left: clamp(0.5rem, calc(anchor(center, 50vw) - var(--lh-stats-detail-width) / 2), calc(100vw - var(--lh-stats-detail-width) - 0.5rem));
+	width: var(--lh-stats-detail-width);
+	height: max-content;
+	margin-top: auto;
+	max-height: calc(100vh - 4rem);
+	max-height: stretch;
+	overflow-y: auto;
+}
+
+/* Markdown lists indent from the prose edge (owner ask, 2026-09-24):
+   streamdown ships list-inside with no container padding (top-level
+   markers sit ON the text edge — nested lists get their pl-6 only via
+   [li_&]). 24px — the same measure as that nested-case pl-6 — pulls
+   the whole list right as a block. Unlayered CSS beats the utility
+   layer; :where keeps specificity zero. */
+.lh-prose :where(ul, ol, [data-lh-md-list]) {
+	--lh-md-list-inset: 1.5rem;
+	padding-left: var(--lh-md-list-inset);
+}
+
+/* A flat editable line carries its parser-proven container depth instead of
+   multiple nested HTML boxes. Keep the same list item rules in both surfaces. */
+.lh-prose :where(li[data-streamdown="list-item"]),
+.lh-prose.cm-content [data-lh-md-list] {
+	padding-block: calc(var(--spacing) * var(--lh-md-item-start, 1)) calc(var(--spacing) * var(--lh-md-item-end, 1));
+}
+
+.lh-prose.cm-content :is([data-lh-md-list], [data-lh-md-quote]) {
+	padding-right: 0;
+	padding-left: calc(var(--lh-md-list-inset, 0px) * var(--lh-md-list-depth, 0) + var(--lh-md-quote-inset, 0px) * var(--lh-md-quote-depth, 0));
+}
+
+.lh-prose :where(ol, ul, [data-lh-md-marker]) { list-style-position: inside; }
+.lh-prose.cm-content [data-lh-md-marker] { display: list-item; }
+.lh-prose.cm-content [data-lh-md-marker="bullet"] { list-style-type: disc; }
+.lh-prose.cm-content [data-lh-md-marker]:not([data-lh-md-marker="bullet"]) {
+	list-style-type: decimal;
+	counter-set: list-item attr(data-lh-md-marker type(<integer>), 1);
+}
+
+/* Reasoning also renders host Markdown without an lh-prose wrapper. */
+blockquote[data-streamdown="blockquote"],
+.lh-prose.cm-content [data-lh-md-quote] {
+	@apply border-l-4 text-muted-foreground italic;
+	border-left-color: var(--border);
+	--lh-md-quote-inset: calc(var(--spacing) * 4);
+}
+blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset); }
+/* Same spacing scale as Streamdown's mb-2 / my-4 / mt-6. In an editable
+   source, the existing blank row supplies the gap and remains caret-reachable. */
+.lh-prose :where([data-lh-md-gap="after-heading"]) { line-height: calc(var(--spacing) * 2); }
+.lh-prose :where([data-lh-md-gap="quote"]) { line-height: calc(var(--spacing) * 4); }
+.lh-prose :where([data-lh-md-gap="before-heading"]) { line-height: calc(var(--spacing) * 6); }
+
+/* Markdown headings render at the font's BLACK weight (owner ask,
+   2026-09-19) — 900, not streamdown's font-semibold 600. The variable
+   Source Sans 3 axis spans 200–900 (next/font loads the full range), so
+   900 draws the real Black cut. Unlayered CSS beats the utility layer;
+   :where keeps specificity zero. Chrome titles (CMU Serif) don't live
+   under .lh-prose and stay untouched. */
+.lh-prose :where(h1, h2, h3, h4, h5, h6, [data-lh-md-heading]) {
+	font-weight: var(--lh-heading-weight, 900);
+}
+
+/* Size by heading level on both surfaces. Editable lines keep their own
+   blank-line spacing; this only shares font size and leading. */
+.lh-prose :where([data-streamdown="heading-1"], [data-lh-md-heading="1"]) { @apply text-3xl; }
+.lh-prose :where([data-streamdown="heading-2"], [data-lh-md-heading="2"]) { @apply text-2xl; }
+.lh-prose :where([data-streamdown="heading-3"], [data-lh-md-heading="3"]) { @apply text-xl; }
+.lh-prose :where([data-streamdown="heading-4"], [data-lh-md-heading="4"]) { @apply text-lg; }
+.lh-prose :where([data-streamdown="heading-5"], [data-lh-md-heading="5"]) { @apply text-base; }
+.lh-prose :where([data-streamdown="heading-6"], [data-lh-md-heading="6"]) { @apply text-sm; }
+
+/* lh-input (owner, typography round 2): lh-prose's 1.5 READING leading
+   makes typing carets tower over the glyphs — the caret fills the line
+   box (24px at 16px text, ~2× the glyph height). Inputs are not
+   paragraphs: a tighter 1.25 leading brings the caret to the font-metric
+   floor (~20px, as close to the glyphs as Chromium will draw it) while
+   wrapped lines in growing textareas still read fine. Rendered prose keeps
+   1.5 — the two share family and size, they differ only in leading. */
+.lh-input {
+	font-family: var(--font-prose);
+	font-size: var(--lh-prose-size);
+	line-height: 1.25;
+}
+
+/* Card enter (owner round, 2026-10-05): the transcript cards' one-shot
+   mount — a subtle fade + 4px rise, the app's motion register (150ms,
+   dock-variant/settings-pop taste). Nothing on update, nothing on
+   unmount. Applied by the unified ThinkingBlock and the practice
+   cards; honors reduced-motion by appearing. */
+@keyframes lh-card-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.lh-card-enter {
+	animation: lh-card-enter 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lh-card-enter {
+		animation: none;
+	}
+}
+
+/* Let Chromium remember a row's measured height before it becomes older.
+   Adding the estimate only at that transition can use the 800px fallback
+   for a frame and clamp the transcript's scroll position. */
+[data-transcript-row] {
+	contain-intrinsic-block-size: auto 800px;
+}
+
+/* The latest learner turn and the question dock stay fully laid out. */
+[data-older-transcript-row] {
+	content-visibility: auto;
+}
+
+/* Source-message arrival: a brief, static theme-colored spotlight. */
+.lh-source-passage {
+	scroll-margin-top: 1rem;
+}
+.lh-source-highlight {
+	background-color: var(--accent);
+	outline: 1px solid var(--border);
+	border-radius: 0.25rem;
+}
+
+[data-side-scroll] .lh-prose,
+[data-side-scroll] [data-testid="side-learner-message"],
+[data-testid="side-thread-input"] {
+	font-size: max(1rem, var(--lh-prose-size));
+}
