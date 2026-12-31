@@ -110,6 +110,7 @@ export { lessonPlan, lessonPlanStatuses } from "./learning-session.ts";
 export * from "./notes.ts";
 
 export * from "./source-library.ts";
+export * from "./source-structure.ts";
 // side-chat.ts (shared side conversations): ask-input validation,
 // thread lookup and the side model's lesson document. Pure, browser-safe.
 export * from "./side-chat.ts";

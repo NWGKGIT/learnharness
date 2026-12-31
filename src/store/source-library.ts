@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { SourceGoal, LessonMaterial, LearningSource, SourceRoadmap } from "../core/source-library.ts";
+import type { IndexedTopic, SourceIndexCache } from "../agent/source-roadmap-deep.ts";
 
 export class SourceLibraryStore {
 	private db: DatabaseSync;
@@ -12,7 +13,8 @@ export class SourceLibraryStore {
 		this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 		CREATE TABLE IF NOT EXISTS goals(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS originals(id TEXT PRIMARY KEY, data BLOB NOT NULL);
-		CREATE TABLE IF NOT EXISTS lesson_material(lesson_id TEXT PRIMARY KEY, body TEXT NOT NULL);`);
+		CREATE TABLE IF NOT EXISTS lesson_material(lesson_id TEXT PRIMARY KEY, body TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS source_index(source_id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (source_id, version));`);
 	}
 	list(): SourceGoal[] { return this.db.prepare("SELECT body FROM goals ORDER BY rowid DESC").all().map((r) => JSON.parse(String(r.body))); }
 	get(id: string): SourceGoal { const row = this.db.prepare("SELECT body FROM goals WHERE id=?").get(id); if (!row) throw new Error("Learning goal not found"); return JSON.parse(String(row.body)); }
@@ -49,7 +51,11 @@ export class SourceLibraryStore {
 			const result = this.db.prepare("DELETE FROM goals WHERE id=? AND revision=?").run(id, revision);
 			if (!result.changes) throw new Error("This goal changed. Reload before trying again.");
 			const removeOriginal = this.db.prepare("DELETE FROM originals WHERE id=?");
-			for (const source of goal.sources) removeOriginal.run(source.id);
+			const removeIndex = this.db.prepare("DELETE FROM source_index WHERE source_id=?");
+			for (const source of goal.sources) {
+				removeOriginal.run(source.id);
+				removeIndex.run(source.id);
+			}
 			this.db.exec("COMMIT");
 		} catch (error) {
 			this.db.exec("ROLLBACK");
@@ -99,6 +105,7 @@ export class SourceLibraryStore {
 				? "Duplicated as an unlocked draft. Edit sources or regenerate the roadmap."
 				: "Duplicated as an unlocked draft.",
 			lessonIds: {},
+			...(goal.focus ? { focus: goal.focus } : {}),
 		};
 		this.db.exec("BEGIN IMMEDIATE");
 		try {
@@ -136,4 +143,20 @@ export class SourceLibraryStore {
 		}
 	}
 	material(id: string): LessonMaterial | undefined { const row = this.db.prepare("SELECT body FROM lesson_material WHERE lesson_id=?").get(id); return row ? JSON.parse(String(row.body)) : undefined; }
+	getSourceIndex(sourceId: string, version: number): IndexedTopic[] | undefined {
+		const row = this.db.prepare("SELECT body FROM source_index WHERE source_id=? AND version=?").get(sourceId, version);
+		return row ? JSON.parse(String(row.body)) : undefined;
+	}
+	saveSourceIndex(sourceId: string, version: number, topics: IndexedTopic[]) {
+		this.db.prepare("INSERT OR REPLACE INTO source_index VALUES (?,?,?)").run(sourceId, version, JSON.stringify(topics));
+	}
+	deleteSourceIndex(sourceId: string) {
+		this.db.prepare("DELETE FROM source_index WHERE source_id=?").run(sourceId);
+	}
+	indexCache(): SourceIndexCache {
+		return {
+			get: (sourceId, version) => this.getSourceIndex(sourceId, version),
+			set: (sourceId, version, topics) => this.saveSourceIndex(sourceId, version, topics),
+		};
+	}
 }
