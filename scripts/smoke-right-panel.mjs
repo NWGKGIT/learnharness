@@ -743,7 +743,7 @@ export function activate(ctx) {
 		localStorage.setItem('lh:sidebar-open', '0');
 		localStorage.setItem('lh.graph.camera.v1', JSON.stringify(camera));
 	}, camera);
-	await goto('/'); await visible(folderFilter);
+	await goto('/knowledge'); await visible(folderFilter);
 	const nodePoint = await page.$eval('main canvas', (canvas, camera) => {
 		const rect = canvas.getBoundingClientRect();
 		return { x: rect.x + camera.x, y: rect.y + camera.y };

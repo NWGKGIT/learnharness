@@ -156,7 +156,7 @@ export function KeyboardShortcuts() {
 					handlersRef.current.openSettings();
 					break;
 				case "jump-graph":
-					handlersRef.current.router.push("/");
+					handlersRef.current.router.push("/knowledge");
 					break;
 				case "go-sources":
 					e.preventDefault();

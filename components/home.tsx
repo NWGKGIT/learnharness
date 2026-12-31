@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
 import { CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
-import { GraphView } from "@/components/graph-view";
-import { MinimalHome } from "@/components/minimal-home";
+import dynamic from "next/dynamic";
+import { cn } from "@/lib/utils";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
@@ -22,22 +22,18 @@ import { AttachFilesButton } from "@/components/attach-files-button";
 import { SessionStarter } from "@/components/start-session";
 import type { TurnUsage } from "@/src/core";
 
+const GraphView = dynamic(() => import("./graph-view").then(module => module.GraphView));
+const MinimalHome = dynamic(() => import("./minimal-home").then(module => module.MinimalHome));
+
 const TOP_ROW = "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 py-2";
 
-/**
- * Home — the knowledge graph is the main view, full-bleed edge to edge
- * (owner, graph-view round 1): the canvas owns the whole column, running
- * under the header and the new-session dock, both of which float over it
- * with no gradient scrims. Sessions live in the toggleable sidebar.
- */
 export function Home({
 	initialConfigured,
+	knowledge = false,
 	rendering = true,
 }: {
 	initialConfigured: boolean;
-	/** GRAPH RENDERING off (owner, 2026-10-06): the home's main view is
-	 * the chains view, not the canvas. Read server-side per navigation —
-	 * changing the setting applies on the next visit home. */
+	knowledge?: boolean;
 	rendering?: boolean;
 }) {
 	const controller = useOptionalInteractionLayers();
@@ -46,7 +42,8 @@ export function Home({
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const frameRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLElement>(null);
-	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef, frameRef, panelRef, panelView: ["home"] });
+	const viewKey = knowledge ? "/knowledge" : "/";
+	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === viewKey, viewKey, bodyRef, frameRef, panelRef, panelView: ["home"] });
 	const chromeStyle = useSurfaceChromeStyle(surfaceTarget);
 	const [folderFilterSlot, setFolderFilterSlot] = useState<HTMLElement | null>(null);
 	const [topic, setTopic] = useState("");
@@ -191,17 +188,10 @@ export function Home({
 			    never needs to receive events — the mask routes the pixels. */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 
-			{/* The main view — full-bleed (owner, graph-view round 1): no
-			    padding on any side; it runs from the sidebar to the right edge
-			    and from the bottom to the top, under everything else. With
-			    rendering OFF (graph.rendering, owner 2026-10-06) it is the
-			    MINIMAL HOME — a quiet knowledge-base summary + the graph
-			    chrome's survivors; data, extraction, and the pick flow are
-			    untouched, and the chain table stays behind its button. */}
 			<div ref={bodyRef} data-page-main-body="" className="absolute inset-0 flex">
 			<div className="relative min-w-0 flex-1">
 			<main className="absolute inset-0">
-				{rendering ? (
+				{knowledge && rendering ? (
 					<GraphView
 						folderFilterSlot={folderFilterSlot}
 						chainSelectOpen={chainSelectOpen}
@@ -209,7 +199,7 @@ export function Home({
 						onPracticeSelectionChange={setPracticeProps}
 						onChainSelectClose={() => setChainSelectOpen(false)}
 					/>
-				) : (
+				) : (knowledge || chainSelectOpen) && (
 					<MinimalHome
 						chainSelectOpen={chainSelectOpen}
 						practiceSelection={pickedIds}
@@ -219,19 +209,9 @@ export function Home({
 				)}
 			</main>
 
-			{/* New session — same floating blob as the chat composer, docked
-			    OVER the graph (no gradient: the graph runs clean under it to the
-			    bottom edge). Matches chat.tsx's DOCK geometry (max-w-[46rem]
-			    px-4) so nothing shifts when a session starts (owner). */}
-			<div className="pointer-events-none absolute inset-x-0 bottom-0 pb-5">
-				<div className="pointer-events-auto mx-auto w-full max-w-[46rem] px-4">
-					{/* The pick bar (owner vision, 2026-10-04): the chain
-					    table's selection is PERSISTENT — picked
-					    propositions show here as a count + Clear in EITHER
-					    mode (it survives mode switches; only a practice
-					    send consumes it). Practice mode with nothing picked
-					    shows the pick HINT so the affordance is discoverable;
-					    teaching mode with nothing picked renders nothing. */}
+			<div className={cn("pointer-events-none absolute inset-x-0", knowledge ? "bottom-0 pb-5" : "inset-y-0 flex items-center overflow-y-auto py-16")}>
+				<div className="pointer-events-auto mx-auto my-auto w-full max-w-[46rem] px-4">
+					{!knowledge && <h1 className="mb-5 text-balance text-2xl font-medium">{mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}</h1>}
 					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
@@ -289,8 +269,8 @@ export function Home({
 								void start();
 							}
 						}}
-						placeholder={mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
-						autoFocus
+						placeholder={!knowledge ? "Enter a topic or question…" : mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
+						autoFocus={!knowledge}
 						className="field-sizing-content lh-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 					/>
 					<AttachFilesButton editorRef={topicInputRef} />
@@ -339,7 +319,7 @@ export function Home({
 
 			{/* Match the header's geometry and paint order over the composer,
 			    without raising the trigger above native graph overlays. */}
-			{rendering && (
+			{knowledge && rendering && (
 				<div className={TOP_ROW}>
 					<SidebarToggleSpacer />
 					<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden" />
