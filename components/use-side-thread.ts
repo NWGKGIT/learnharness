@@ -4,7 +4,7 @@
  * Closing detaches a view; messages are already saved, and returning can
  * subscribe to a still-running answer. No close-time commits or tutor notes. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { closeSideTab, readSideTabs, selectSideTab, MAX_SIDE_TABS, type SideTabs } from "./side-tabs";
+import { closeSideTab, readSideTabs, selectSideTab, MAX_SIDE_TABS, type SideTabs } from "./side-questions/side-tabs";
 import { newSideThreadId, isSideTabId, randomHex, serializeCitation, sideSegmentId, type LhMessage, type TextSelector, type SideChatMessage, type SideChatThread } from "@/src/core";
 import { useServerEvent, useServerResync } from "./server-events";
 

@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { LhViewMessage, LhViewPart } from "@/src/core";
-import { ArrowDownIcon, DownloadIcon } from "lucide-react";
+import { ChevronsDownIcon, DownloadIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useCallback } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
@@ -95,7 +95,7 @@ export const ConversationScrollButton = ({
         aria-label="Scroll to bottom"
         {...props}
       >
-        <ArrowDownIcon className="size-4" />
+        <ChevronsDownIcon className="size-4" />
       </Button>
     )
   );

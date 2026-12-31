@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	AlertCircleIcon,
-	ArrowLeftIcon,
+	MessagesSquareIcon,
 	CheckCircle2Icon,
-	CheckIcon,
-	ChevronDownIcon,
-	ChevronRightIcon,
+	MinusIcon,
+	PlusIcon,
 	ClockIcon,
 	CopyIcon,
 	GitCompareIcon,
@@ -22,7 +21,7 @@ import {
 	SendIcon,
 	SquareIcon,
 	TerminalIcon,
-	WandSparklesIcon,
+	AlignLeftIcon,
 	WrapTextIcon,
 	XCircleIcon,
 	XIcon,
@@ -566,7 +565,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							onClick={onClose}
 							className="shrink-0"
 						>
-							<ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+							<MessagesSquareIcon className="size-3.5" aria-hidden="true" />
 							Chat
 						</Button>
 					)}
@@ -614,7 +613,7 @@ Passing tests alone does not establish conceptual mastery.`;
 						/>
 					)}
 					{formatNotice && (
-						<span role="status" className="font-ui text-[11px] text-success">
+						<span role="status" className="font-ui text-xs text-success">
 							{formatNotice}
 						</span>
 					)}
@@ -630,7 +629,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							disabled={running}
 							onClick={() => void handleFormat()}
 						>
-							<WandSparklesIcon className="size-3.5" aria-hidden="true" />
+							<AlignLeftIcon className="size-3.5" aria-hidden="true" />
 						</Button>
 					</Hint>
 					<Hint label="Editor options" side="bottom">
@@ -657,7 +656,7 @@ Passing tests alone does not establish conceptual mastery.`;
 							preferredSide="down"
 							align="right"
 							fitViewport
-							menuClass="flex w-52 flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 font-ui text-xs shadow-xl"
+							menuClass="flex w-52 flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 font-ui text-xs shadow-sm"
 							onClose={() => {
 								setOptionsOpen(false);
 								return "closed";
@@ -676,7 +675,7 @@ Passing tests alone does not establish conceptual mastery.`;
 									<SearchIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
 									Find &amp; replace
 								</span>
-								<span className="text-[11px] text-muted-foreground">Ctrl+F</span>
+								<span className="text-xs text-muted-foreground">Ctrl+F</span>
 							</button>
 							<button
 								type="button"
@@ -691,7 +690,7 @@ Passing tests alone does not establish conceptual mastery.`;
 									<WrapTextIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
 									Line wrap
 								</span>
-								<span className="text-[11px] text-muted-foreground">{prefs.lineWrap ? "On" : "Off"}</span>
+								<span className="text-xs text-muted-foreground">{prefs.lineWrap ? "On" : "Off"}</span>
 							</button>
 							<div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-muted-foreground">
 								<span>Font size</span>
@@ -800,7 +799,7 @@ Passing tests alone does not establish conceptual mastery.`;
 			{localSubmissionNotice && (
 				<div
 					role="status"
-					className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-card/60 px-3 py-1.5 font-ui text-[11px] text-muted-foreground"
+					className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-card/60 px-3 py-1.5 font-ui text-xs text-muted-foreground"
 				>
 					<span className="truncate">{localSubmissionNotice.text}</span>
 					<div className="flex shrink-0 items-center gap-2">
@@ -832,14 +831,14 @@ Passing tests alone does not establish conceptual mastery.`;
 						className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-accent/40"
 					>
 						{briefOpen ? (
-							<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+							<MinusIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 						) : (
-							<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+							<PlusIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 						)}
 						<span className="min-w-0 flex-1 truncate font-prose text-sm font-medium text-foreground">
 							{task.title}
 						</span>
-						<span className="shrink-0 font-ui text-[11px] text-muted-foreground">
+						<span className="shrink-0 font-ui text-xs text-muted-foreground">
 							{hasTaskTests ? `${task.tests.length} examples` : "Practice"}
 						</span>
 					</button>
@@ -860,7 +859,7 @@ Passing tests alone does not establish conceptual mastery.`;
 													aria-pressed={active}
 													onClick={() => setSelectedExampleId(active ? null : test.id)}
 													className={cn(
-														"rounded-md border px-2 py-0.5 font-ui text-[11px] transition-colors",
+														"rounded-md border px-2 py-0.5 font-ui text-xs transition-colors",
 														active
 															? "border-foreground/35 bg-accent text-foreground"
 															: "border-border/70 bg-background text-muted-foreground hover:text-foreground",
@@ -881,7 +880,7 @@ Passing tests alone does not establish conceptual mastery.`;
 													onClick={() => void copyInput(selectedExample.id, selectedExample.stdin)}
 												>
 													{copiedCaseId === selectedExample.id ? (
-														<CheckIcon className="size-3 text-success" aria-hidden="true" />
+														<CheckCircle2Icon className="size-3 text-success" aria-hidden="true" />
 													) : (
 														<CopyIcon className="size-3" aria-hidden="true" />
 													)}
@@ -901,7 +900,7 @@ Passing tests alone does not establish conceptual mastery.`;
 											</div>
 											<div className="grid gap-2 sm:grid-cols-2">
 												<div>
-													<p className="mb-1 font-ui text-[10px] uppercase tracking-wider text-muted-foreground">
+													<p className="mb-1 font-ui text-xs text-muted-foreground">
 														Input
 													</p>
 													<pre className="max-h-20 overflow-auto rounded bg-card/60 p-2 font-mono text-xs text-foreground">
@@ -909,7 +908,7 @@ Passing tests alone does not establish conceptual mastery.`;
 													</pre>
 												</div>
 												<div>
-													<p className="mb-1 font-ui text-[10px] uppercase tracking-wider text-muted-foreground">
+													<p className="mb-1 font-ui text-xs text-muted-foreground">
 														Expected
 													</p>
 													<pre className="max-h-20 overflow-auto rounded bg-card/60 p-2 font-mono text-xs text-foreground">
@@ -952,14 +951,14 @@ Passing tests alone does not establish conceptual mastery.`;
 			{(!hasTaskTests || customInputMode) && (
 				<div className="shrink-0 border-t border-border/60 bg-card/25 px-3 py-2">
 					<div className="mb-1 flex items-center justify-between gap-2">
-						<label htmlFor={`stdin-${lessonId}`} className="font-ui text-[11px] text-muted-foreground">
+						<label htmlFor={`stdin-${lessonId}`} className="font-ui text-xs text-muted-foreground">
 							{hasTaskTests ? "Custom input" : "Standard input"}
 						</label>
 						{hasTaskTests && (
 							<button
 								type="button"
 								onClick={() => setCustomInputMode(false)}
-								className="font-ui text-[11px] text-muted-foreground hover:text-foreground"
+								className="font-ui text-xs text-muted-foreground hover:text-foreground"
 							>
 								Done
 							</button>
@@ -1023,7 +1022,7 @@ Passing tests alone does not establish conceptual mastery.`;
 					)}
 					<span
 						id="exercise-editor-status"
-						className="hidden pl-1 font-ui text-[11px] tabular-nums text-muted-foreground sm:inline"
+						className="hidden pl-1 font-ui text-xs tabular-nums text-muted-foreground sm:inline"
 					>
 						{cursor.line}:{cursor.col}
 						{saveState === "error" ? " · Unsaved" : ""}
@@ -1082,9 +1081,9 @@ Passing tests alone does not establish conceptual mastery.`;
 								className="flex min-w-0 items-center gap-1.5 text-left"
 							>
 								{resultsOpen ? (
-									<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+									<MinusIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 								) : (
-									<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+									<PlusIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
 								)}
 								{activeRun.status === "running" ? (
 									<BrailleSpinner label={headline?.label ?? "Running"} />
@@ -1110,12 +1109,12 @@ Passing tests alone does not establish conceptual mastery.`;
 									{headline?.label}
 								</span>
 								{formatDuration(activeRun.durationMs) && (
-									<span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+									<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
 										{formatDuration(activeRun.durationMs)}
 									</span>
 								)}
 								{isResultStale && (
-									<span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning">
+									<span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
 										Outdated
 									</span>
 								)}
@@ -1259,7 +1258,7 @@ Passing tests alone does not establish conceptual mastery.`;
 															<HistoryIcon className="size-3 shrink-0" aria-hidden="true" />
 															<span className="truncate">{h.label}</span>
 														</span>
-														<span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+														<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
 															{formatDuration(item.durationMs) ?? ""} ·{" "}
 															{new Date(item.createdAt).toLocaleTimeString([], {
 																hour: "2-digit",
@@ -1335,7 +1334,7 @@ Passing tests alone does not establish conceptual mastery.`;
 					aria-label="Compare with starter code"
 					backdropProps={{ className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" }}
 					frame={
-						<div className="settings-dialog-pop flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-background p-4 text-foreground shadow-lg" />
+						<div className="settings-dialog-pop flex max-h-[80vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-background p-4 text-foreground shadow-sm" />
 					}
 				>
 					<div className="mb-3 flex items-center justify-between gap-2">

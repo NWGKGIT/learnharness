@@ -883,7 +883,7 @@ function SessionsSidebar() {
 							href="/sources"
 							aria-current={pathname.startsWith("/sources") ? "page" : undefined}
 							className={cn(
-								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
 								pathname.startsWith("/sources") ? "bg-accent text-foreground" : "text-muted-foreground",
 							)}
 						>
@@ -896,7 +896,7 @@ function SessionsSidebar() {
 							href="/notes"
 							aria-current={pathname.startsWith("/notes") ? "page" : undefined}
 							className={cn(
-								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
 								pathname.startsWith("/notes") ? "bg-accent text-foreground" : "text-muted-foreground",
 							)}
 						>
@@ -921,7 +921,7 @@ function SessionsSidebar() {
 							aria-current={pathname === "/learn" ? "page" : undefined}
 							onClick={() => router.push("/learn")}
 							className={cn(
-								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
 								pathname === "/learn" ? "bg-accent text-foreground" : "text-muted-foreground",
 							)}
 						>
@@ -935,7 +935,7 @@ function SessionsSidebar() {
 							href="/grill"
 							aria-current={pathname === "/grill" ? "page" : undefined}
 							className={cn(
-								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								"flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
 								pathname === "/grill" ? "bg-accent text-foreground" : "text-muted-foreground",
 							)}
 						>
@@ -952,7 +952,7 @@ function SessionsSidebar() {
 							aria-current={pathname === "/chat/new" ? "page" : undefined}
 							onClick={() => router.push("/chat/new?mode=practice")}
 							className={cn(
-								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider transition-colors hover:bg-accent hover:text-foreground",
+								"flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
 								pathname === "/chat/new" ? "bg-accent text-foreground" : "text-muted-foreground",
 							)}
 						>
@@ -964,7 +964,7 @@ function SessionsSidebar() {
 				</PluginSidebarActions>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">
-					<span className="text-xs uppercase tracking-widest text-muted-foreground/70">Sessions</span>
+					<span className="text-xs text-muted-foreground/70">Sessions</span>
 					<Hint label="Search sessions" action="sessions-search" side="bottom">
 					<span className="relative flex-1">
 						<Input
@@ -1055,7 +1055,7 @@ function SessionsSidebar() {
 							data-testid={`kind-filter-${f}`}
 							onClick={() => setFilter(f)}
 							className={cn(
-								"flex-1 rounded-sm px-2 py-1 text-[11px] uppercase tracking-wider transition-colors",
+								"flex-1 rounded-sm px-2 py-1 text-xs transition-colors",
 								kindFilter === f
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:text-foreground",
@@ -1120,7 +1120,7 @@ function SessionsSidebar() {
 								type="button"
 								onClick={() => openSettings()}
 								data-testid="settings-entry"
-								className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+								className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 							>
 								<SettingsIcon className="size-3" />
 								Settings
@@ -1138,7 +1138,7 @@ function SessionsSidebar() {
 						anchorRef={ctxAnchorRef}
 						testid="session-context-menu"
 						preferredSide="down"
-						menuClass="flex w-52 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl"
+						menuClass="flex w-52 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-sm"
 					>
 						{/* The two management actions first, then the extraction block
 						    (owner refinement round, 2026-09-24): Rename/Delete stay at the
@@ -1208,7 +1208,7 @@ function SessionsSidebar() {
 						anchorRef={folderAnchorRef}
 						testid="folder-context-menu"
 						preferredSide="down"
-						menuClass="flex w-52 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-xl"
+						menuClass="flex w-52 flex-col gap-0.5 rounded-xl border bg-card p-2 text-xs shadow-sm"
 					>
 						<button
 							type="button"

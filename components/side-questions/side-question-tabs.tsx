@@ -2,10 +2,10 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { History, Plus, X } from "lucide-react";
-import { Button } from "./ui/button";
-import { SegmentedTabs } from "./ui/segmented-tabs";
+import { Button } from "../ui/button";
+import { SegmentedTabs } from "../ui/segmented-tabs";
 import type { SideTab } from "./side-tabs";
-import type { useSideThread } from "./use-side-thread";
+import type { useSideThread } from "../use-side-thread";
 
 export function SideQuestionTabs({ side, select, create, close }: {
 	side: ReturnType<typeof useSideThread>;
@@ -20,10 +20,17 @@ export function SideQuestionTabs({ side, select, create, close }: {
 		const bar = strip.current;
 		const tab = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
 		if (!bar || !tab) return;
-		const rect = tab.getBoundingClientRect();
-		const bounds = bar.getBoundingClientRect();
-		if (rect.left < bounds.left) bar.scrollLeft += rect.left - bounds.left;
-		else if (rect.right > bounds.right) bar.scrollLeft += rect.right - bounds.right;
+		const reveal = () => {
+			const rect = tab.getBoundingClientRect();
+			const bounds = bar.getBoundingClientRect();
+			if (rect.left < bounds.left) bar.scrollLeft += rect.left - bounds.left;
+			else if (rect.right > bounds.right) bar.scrollLeft += rect.right - bounds.right;
+		};
+		reveal();
+		const observer = new ResizeObserver(reveal);
+		observer.observe(bar);
+		observer.observe(tab.parentElement!);
+		return () => observer.disconnect();
 	}, [active]);
 	if (!active) return null;
 	const saved = new Map(threads.map(thread => [thread.id, thread]));
