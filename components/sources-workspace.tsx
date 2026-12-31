@@ -44,6 +44,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import {
+	deepAllowed,
 	isTypingSurface,
 	nextRecommendedLesson,
 	recommendedMode,
@@ -605,7 +606,8 @@ export function SourcesWorkspace() {
 	}, [loaded, goals, sortedGoals, selected, activeTab, urlTabHint, sidebarFilter, archivedCount, writeUrl]);
 
 	const goal = useMemo(() => goals.find((item) => item.id === selected) ?? null, [goals, selected]);
-	const selectedMode: RoadmapMode = goal ? (modeByGoal[goal.id] ?? recommendedMode(goal.sources)) : "skim";
+	const rawMode: RoadmapMode = goal ? (modeByGoal[goal.id] ?? recommendedMode(goal.sources)) : "skim";
+	const selectedMode: RoadmapMode = goal && rawMode === "deep" && !deepAllowed(goal.sources) ? "skim" : rawMode;
 	const goalFocusDraft = goal ? (focusDraftByGoal[goal.id] ?? goal.focus ?? "") : "";
 
 	// Reset goal-scoped view state when switching goals.
@@ -751,8 +753,12 @@ export function SourcesWorkspace() {
 					{ action: "setFocus", id: targetGoal.id, revision: targetGoal.revision, focus: draft },
 					{ silentBusy: true },
 				);
-				if (!res.ok) return null;
+				if (!res.ok) {
+					setError(res.error ?? "Could not save focus note.");
+					return null;
+				}
 				setFocusDraftByGoal((prev) => {
+					if (prev[targetGoal.id] !== draft) return prev;
 					const next = { ...prev };
 					delete next[targetGoal.id];
 					return next;
@@ -792,7 +798,8 @@ export function SourcesWorkspace() {
 		if (!goal || goal.status !== "generating" || cancelling) return;
 		setCancelling(true);
 		try {
-			await act({ action: "cancel", id: goal.id, revision: goal.revision }, { silentBusy: true });
+			const res = await act({ action: "cancel", id: goal.id, revision: goal.revision }, { silentBusy: true });
+			if (!res.ok) setError(res.error ?? "Could not cancel generation.");
 		} finally {
 			setCancelling(false);
 		}

@@ -133,33 +133,45 @@ export async function indexSourcesDeep(
 	}
 
 	if (pendingBatches.length > 0) {
+		const poolController = new AbortController();
+		const onParentAbort = () => poolController.abort();
+		if (opts.signal?.aborted) poolController.abort();
+		else opts.signal?.addEventListener("abort", onParentAbort, { once: true });
+
 		let cursor = 0;
 		let failure: unknown;
-		const workers = Array.from({ length: Math.min(INDEX_CONCURRENCY, pendingBatches.length) }, async () => {
-			for (;;) {
-				if (failure || opts.signal?.aborted) return;
-				const idx = cursor++;
-				if (idx >= pendingBatches.length) return;
-				const job = pendingBatches[idx]!;
-				try {
-					const topics = await indexBatch(goal.title, job.source, job.batch, engine, opts.signal);
-					const tracker = remainingBySource.get(job.source.id)!;
-					tracker.batches[job.batchIndex] = topics;
-					tracker.remaining--;
-					if (tracker.remaining === 0) {
-						const merged = tracker.batches.flat();
-						topicsBySource.set(job.source.id, merged);
-						opts.cache?.set(job.source.id, SOURCE_INDEX_VERSION, merged);
-						doneSources++;
-						opts.onProgress?.({ mode: "deep", phase: "indexing", done: doneSources, total: totalSources });
+		try {
+			const workers = Array.from({ length: Math.min(INDEX_CONCURRENCY, pendingBatches.length) }, async () => {
+				for (;;) {
+					if (failure || poolController.signal.aborted) return;
+					const idx = cursor++;
+					if (idx >= pendingBatches.length) return;
+					const job = pendingBatches[idx]!;
+					try {
+						const topics = await indexBatch(goal.title, job.source, job.batch, engine, poolController.signal);
+						const tracker = remainingBySource.get(job.source.id)!;
+						tracker.batches[job.batchIndex] = topics;
+						tracker.remaining--;
+						if (tracker.remaining === 0) {
+							const merged = tracker.batches.flat();
+							topicsBySource.set(job.source.id, merged);
+							opts.cache?.set(job.source.id, SOURCE_INDEX_VERSION, merged);
+							doneSources++;
+							opts.onProgress?.({ mode: "deep", phase: "indexing", done: doneSources, total: totalSources });
+						}
+					} catch (error) {
+						if (!failure) {
+							failure = error;
+							poolController.abort();
+						}
+						return;
 					}
-				} catch (error) {
-					if (!failure) failure = error;
-					return;
 				}
-			}
-		});
-		await Promise.all(workers);
+			});
+			await Promise.all(workers);
+		} finally {
+			opts.signal?.removeEventListener("abort", onParentAbort);
+		}
 		if (opts.signal?.aborted) throw abortError();
 		if (failure) throw failure;
 	}
