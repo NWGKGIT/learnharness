@@ -222,12 +222,15 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 				}
 			}
 		}
-		function input() {
+		function input(event: Event) {
 			if (composing.current) {
 				root.dataset.empty = normalizePathInputValue(readPathInput(root), callbacks.current.singleLine).length === 0 ? "true" : "false";
 				return;
 			}
-			const nextValue = readPathInput(root);
+			// A browser deletion can leave empty blocks which project as newlines.
+			const raw = readPathInput(root);
+			const nextValue = event instanceof InputEvent && event.inputType.startsWith("delete") &&
+				!raw.trim() && !root.textContent && beforeEdit?.value.trim() ? "" : raw;
 			const selection = readPathSelection(root);
 			const previous = beforeEdit ?? snapshot();
 			beforeEdit = null;
@@ -385,7 +388,7 @@ export const PathInput = React.forwardRef<HTMLDivElement, PathInputProps>(functi
 			contentEditable
 			suppressContentEditableWarning
 			data-file-path-input={fileInsertion ? "" : undefined}
-			data-empty={initial.current.value.length === 0 ? "true" : "false"}
+			data-empty={value.length === 0 ? "true" : "false"}
 			data-file-path-default={fileInsertion && defaultDropTarget ? "" : undefined}
 			data-placeholder={placeholder}
 			className={cn(pathInputClassName(singleLine), className)}

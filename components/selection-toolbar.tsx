@@ -143,9 +143,9 @@ export function SelectionToolbar({ viewport, pageTarget, actions }: { viewport: 
 		const clear = () => replaceState(null);
 		const eligible = () => activeTranscript(viewport, pageTarget, controller);
 		const update = (pointer: SelectionActionPoint | null) => {
-			if (!eligible()) { clear(); return; }
+			if (!eligible()) { clear(); return false; }
 			const capture = visibleCapture(viewport);
-			if (!capture) { clear(); return; }
+			if (!capture || !resolveSelectionButtons(actionsRef.current, capture).length) { clear(); return false; }
 			const viewportRect = viewport.getBoundingClientRect();
 			const lines = Array.from(capture.range.getClientRects());
 			const onText = pointer !== null && lines.some((line) => pointer.x >= line.left - 8 && pointer.x <= line.right + 8 && pointer.y >= line.top - 8 && pointer.y <= line.bottom + 8);
@@ -153,6 +153,7 @@ export function SelectionToolbar({ viewport, pageTarget, actions }: { viewport: 
 				bounds: viewportRect, selectionRect: lines.at(-1) ?? capture.range.getBoundingClientRect(), pointer: onText ? pointer : null,
 				viewport: { width: view.innerWidth, height: view.innerHeight },
 			}) });
+			return true;
 		};
 		const observer = observeSelectionActions({ element: viewport, getActionElement: () => toolbarRef.current,
 			restoreAfterScroll: true, onSelection: update, onDismiss: clear });

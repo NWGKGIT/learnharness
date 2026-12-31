@@ -107,7 +107,8 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 		// React commits its new prop. Never submit the pre-flush local text.
 		const sent = readDraft?.() ?? draftRef.current;
 		if (!sent.trim()) return;
-		if (await onAsk(sent) && (readDraft?.() ?? draftRef.current) === sent) changeDraft("");
+		changeDraft("");
+		if (!await onAsk(sent) && !(readDraft?.() ?? draftRef.current)) changeDraft(sent);
 	};
 	const last = state.messages.at(-1);
 	return (
