@@ -250,11 +250,14 @@ test("server snapshot computes real lessonProgress and enforces lock invariants 
 		base.revision,
 	);
 
-	// Lock invariants: add, remove, generate, lock MUST be rejected on locked goals
+	// Lock invariants: add, remove, setRole, setFocus, generate, cancel, lock MUST be rejected on locked goals
 	for (const blocked of [
 		{ action: "add", id: goalId, revision: locked.revision, text: "More text" },
 		{ action: "remove", id: goalId, revision: locked.revision, sourceId: "comp" },
+		{ action: "setRole", id: goalId, revision: locked.revision, sourceId: "comp", role: "outline" },
+		{ action: "setFocus", id: goalId, revision: locked.revision, focus: "Focus on parsing" },
 		{ action: "generate", id: goalId, revision: locked.revision },
+		{ action: "cancel", id: goalId, revision: locked.revision },
 		{ action: "lock", id: goalId, revision: locked.revision },
 	]) {
 		const res = await sourceLibraryAction(postAction(blocked));
@@ -399,4 +402,94 @@ test("server snapshot computes real lessonProgress and enforces lock invariants 
 	assert.equal(delRes.status, 200);
 	assert.ok(chatStore.getChat(lexChat));
 	assert.ok(lessonSourceMaterial(lexChat));
+});
+
+test("server setRole, setFocus, cancel, cache cleanup, and source budget limits", async () => {
+	const { sourceLibraryAction, sourceLibrarySnapshot } = await import("../src/server/source-library.ts");
+	const { startRoadmapJob, hasRoadmapJob } = await import("../src/server/source-roadmap-jobs.ts");
+	const { SOURCE_LIMITS } = await import("../src/core/source-structure.ts");
+
+	const created = await (await sourceLibraryAction(postAction({ action: "create", title: "C++" }))).json();
+	const goalId = created.selected as string;
+	const store = new SourceLibraryStore(join(dataDir, "source-library.sqlite"));
+
+	// Add a source, set focus, seed a draft roadmap + source_index cache
+	let rev = store.get(goalId).revision;
+	const addRes = await sourceLibraryAction(postAction({ action: "add", id: goalId, revision: rev, name: "Chapter 1.txt", text: "Functions basics." }));
+	assert.equal(addRes.status, 200);
+	let goal = store.get(goalId);
+	const sourceId = goal.sources[0]!.id;
+	assert.equal(goal.sources[0]!.role, "material");
+
+	// setFocus stores trimmed note and preserves roadmap
+	const draftRoadmap: SourceRoadmap = {
+		lessons: [{ id: "l1", title: "Functions", summary: "Basics", objectives: ["Call functions"], passageIds: [goal.sources[0]!.passages[0]!.id] }],
+		edges: [],
+	};
+	goal = store.save({ ...goal, roadmap: draftRoadmap }, goal.revision);
+	const focusRes = await sourceLibraryAction(postAction({ action: "setFocus", id: goalId, revision: goal.revision, focus: "  Focus on pointers  " }));
+	assert.equal(focusRes.status, 200);
+	goal = store.get(goalId);
+	assert.equal(goal.focus, "Focus on pointers");
+	assert.ok(goal.roadmap);
+
+	// Duplicating preserves focus
+	const dup = store.duplicate(goalId);
+	assert.equal(dup.focus, "Focus on pointers");
+
+	// setRole updates role and clears draft roadmap
+	const roleRes = await sourceLibraryAction(postAction({ action: "setRole", id: goalId, revision: goal.revision, sourceId, role: "outline" }));
+	assert.equal(roleRes.status, 200);
+	goal = store.get(goalId);
+	assert.equal(goal.sources[0]!.role, "outline");
+	assert.equal(goal.roadmap, null);
+
+	// source_index cache round-trip + cleanup on remove
+	store.saveSourceIndex(sourceId, 1, [{ topic: "Functions", detail: "Basics", passageIds: [goal.sources[0]!.passages[0]!.id] }]);
+	assert.equal(store.getSourceIndex(sourceId, 1)?.length, 1);
+	const remRes = await sourceLibraryAction(postAction({ action: "remove", id: goalId, revision: goal.revision, sourceId }));
+	assert.equal(remRes.status, 200);
+	assert.equal(store.getSourceIndex(sourceId, 1), undefined);
+
+	// Active job appears in snapshot and cancel aborts it cleanly
+	goal = store.get(goalId);
+	goal = store.save({ ...goal, status: "generating", message: "Working…" }, goal.revision);
+	const job = startRoadmapJob(goalId, { mode: "deep", phase: "indexing", done: 3, total: 10 });
+	const snap = await (await sourceLibrarySnapshot()).json();
+	const activeSnap = snap.goals.find((g: { id: string }) => g.id === goalId);
+	assert.deepEqual(activeSnap.job, { mode: "deep", phase: "indexing", done: 3, total: 10 });
+
+	const cancelRes = await sourceLibraryAction(postAction({ action: "cancel", id: goalId, revision: goal.revision }));
+	assert.equal(cancelRes.status, 200);
+	assert.equal(job.cancelled, true);
+	assert.equal(job.controller.signal.aborted, true);
+	assert.equal(hasRoadmapJob(goalId), false);
+	goal = store.get(goalId);
+	assert.equal(goal.status, "ready");
+	assert.match(goal.message, /cancelled/i);
+
+	// Budget limit: 61st source refused; deep mode above 2000 passages refused
+	const fullSources = Array.from({ length: SOURCE_LIMITS.maxSources }, (_, i) => ({
+		id: `s-${i}`,
+		name: `Doc ${i}.txt`,
+		kind: "text" as const,
+		createdAt: new Date().toISOString(),
+		passages: [{ id: `s-${i}:1`, location: "P1", text: "ok" }],
+	}));
+	goal = store.save({ ...goal, sources: fullSources }, goal.revision);
+	const overCountRes = await sourceLibraryAction(postAction({ action: "add", id: goalId, revision: goal.revision, name: "Extra.txt", text: "too many" }));
+	assert.equal(overCountRes.status, 400);
+	assert.match((await overCountRes.json()).error, /up to 60 sources/);
+
+	const hugeSource = {
+		id: "huge",
+		name: "Huge.pdf",
+		kind: "file" as const,
+		createdAt: new Date().toISOString(),
+		passages: Array.from({ length: SOURCE_LIMITS.deepMaxPassages + 1 }, (_, i) => ({ id: `huge:${i + 1}`, location: `Page ${i + 1}`, text: "x" })),
+	};
+	goal = store.save({ ...goal, sources: [hugeSource] }, goal.revision);
+	const overDeepRes = await sourceLibraryAction(postAction({ action: "generate", id: goalId, revision: goal.revision, mode: "deep" }));
+	assert.equal(overDeepRes.status, 400);
+	assert.match((await overDeepRes.json()).error, /Deep read is limited to 2,000 pages/);
 });

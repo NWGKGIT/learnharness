@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { z } from "zod";
 import { PATHS } from "../../config.ts";
 import { SourceLibraryStore } from "../store/source-library.ts";
-import { ingestSource } from "./source-ingestion.ts";
+import { extractPdfHeadings, ingestSource } from "./source-ingestion.ts";
 import { generateSourceRoadmap } from "../agent/source-roadmap.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
@@ -16,21 +16,38 @@ import { createLessonSession } from "../core/learning-session.ts";
 import { learningWorkspace } from "./learning-workspace.ts";
 import {
 	deriveRoadmapLessonProgress,
+	type LearningSource,
 	type LessonMaterial,
 	type RoadmapLessonProgress,
 	type SourceGoalSnapshot,
 } from "../core/source-library.ts";
+import {
+	deepAllowed,
+	recommendedMode,
+	SOURCE_LIMITS,
+	sourceLimitProblem,
+	sourceRole,
+} from "../core/source-structure.ts";
+import {
+	cancelRoadmapJob,
+	finishRoadmapJob,
+	getRoadmapJobProgress,
+	hasRoadmapJob,
+	startRoadmapJob,
+	updateRoadmapJobProgress,
+} from "./source-roadmap-jobs.ts";
 
 const filename = path.join(PATHS.data, "source-library.sqlite");
 let instance: SourceLibraryStore | undefined;
 const library = () => instance ??= new SourceLibraryStore(filename);
-const globalState = globalThis as typeof globalThis & { sourceRoadmapJobs?: Set<string> };
-const jobs = globalState.sourceRoadmapJobs ??= new Set<string>();
+
 export function lessonSourceMaterial(id: string) { return instance || existsSync(filename) ? library().material(id) : undefined; }
+
 function linkedLessonChat(chatId: string | undefined) {
 	const chat = chatId ? stores.chatStore.getChat(chatId) : null;
 	return chat && learningWorkspace().get(chat.id) ? chat : null;
 }
+
 function sourceGoals(store: SourceLibraryStore): SourceGoalSnapshot[] {
 	return store.list().map((goal) => {
 		const linkedLessons: [string, string][] = [];
@@ -49,19 +66,27 @@ function sourceGoals(store: SourceLibraryStore): SourceGoalSnapshot[] {
 				lessonProgress[lesson.id] = deriveRoadmapLessonProgress(lesson, session, chat?.id, hadPreviousLink);
 			}
 		}
+		const job = goal.status === "generating" ? getRoadmapJobProgress(goal.id) : undefined;
 		return {
 			...goal,
+			...(job ? { job } : {}),
 			lessonIds: Object.fromEntries(linkedLessons),
 			restartLessonIds,
 			lessonProgress,
 		};
 	});
 }
+
 export function sourceLibrarySnapshot() {
 	const store = library();
-	for (const goal of store.list()) if (goal.status === "generating" && !jobs.has(goal.id)) store.save({ ...goal, status: "failed", message: "Generation was interrupted. Generate the roadmap again." }, goal.revision);
+	for (const goal of store.list()) {
+		if (goal.status === "generating" && !hasRoadmapJob(goal.id)) {
+			store.save({ ...goal, status: "failed", message: "Generation was interrupted. Generate the roadmap again." }, goal.revision);
+		}
+	}
 	return Response.json({ goals: sourceGoals(store) });
 }
+
 const actionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("create"), title: z.string().trim().min(1).max(2000) }),
 	z.object({ action: z.literal("rename"), id: z.string(), revision: z.number().int(), title: z.string().trim().min(1).max(2000) }),
@@ -70,10 +95,38 @@ const actionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("meta"), id: z.string(), revision: z.number().int(), pinned: z.boolean().optional(), archived: z.boolean().optional() }),
 	z.object({ action: z.literal("add"), id: z.string(), revision: z.number().int(), name: z.string().max(500).optional(), text: z.string().max(1000000).optional(), url: z.string().url().optional() }),
 	z.object({ action: z.literal("remove"), id: z.string(), revision: z.number().int(), sourceId: z.string() }),
-	z.object({ action: z.literal("generate"), id: z.string(), revision: z.number().int() }),
+	z.object({ action: z.literal("setRole"), id: z.string(), revision: z.number().int(), sourceId: z.string(), role: z.enum(["outline", "material", "practice"]) }),
+	z.object({ action: z.literal("setFocus"), id: z.string(), revision: z.number().int(), focus: z.string().max(2000) }),
+	z.object({ action: z.literal("generate"), id: z.string(), revision: z.number().int(), mode: z.enum(["skim", "deep"]).optional() }),
+	z.object({ action: z.literal("cancel"), id: z.string(), revision: z.number().int() }),
 	z.object({ action: z.literal("lock"), id: z.string(), revision: z.number().int() }),
 	z.object({ action: z.literal("start"), id: z.string(), revision: z.number().int(), lessonId: z.string(), mode: z.enum(["guided", "strict"]).optional() }),
 ]);
+
+/** Lazily extract PDF bookmarks for legacy sources uploaded before bookmarks were stored. */
+async function backfillMissingHeadings(
+	sources: LearningSource[],
+	store: SourceLibraryStore,
+	signal: AbortSignal,
+): Promise<LearningSource[]> {
+	let changed = false;
+	const next: LearningSource[] = [];
+	for (const source of sources) {
+		if (signal.aborted) return sources;
+		if (source.kind === "file" && source.headings === undefined) {
+			const raw = store.getOriginal(source.id);
+			if (raw) {
+				const headings = await extractPdfHeadings(raw);
+				changed = true;
+				next.push({ ...source, headings });
+				continue;
+			}
+		}
+		next.push(source);
+	}
+	return changed ? next : sources;
+}
+
 export async function sourceLibraryAction(request: Request) {
 	try {
 		let file: File | undefined; let raw: unknown;
@@ -137,29 +190,87 @@ export async function sourceLibraryAction(request: Request) {
 			return Response.json({ chatId: created.id, prompt });
 		}
 		if (goal.lockedAt) throw new Error("This goal’s sources and roadmap are permanently locked. Create a new goal for different material.");
+		if (input.action === "cancel") {
+			if (goal.status !== "generating") return sourceLibrarySnapshot();
+			cancelRoadmapJob(goal.id);
+			store.save({ ...goal, status: "ready", message: "Generation cancelled." }, goal.revision);
+			return sourceLibrarySnapshot();
+		}
 		if (goal.status === "generating") throw new Error("Wait for roadmap generation to finish.");
 		if (input.action === "add") {
+			if (goal.sources.length >= SOURCE_LIMITS.maxSources) {
+				throw new Error(`A goal can hold up to ${SOURCE_LIMITS.maxSources} sources. Remove some or start a new goal.`);
+			}
 			const result = await ingestSource({ file, ...input });
+			const limitError = sourceLimitProblem(goal.sources, result.source);
+			if (limitError) throw new Error(limitError);
 			store.saveOriginal(result.source.id, result.raw);
 			store.save({ ...goal, sources: [...goal.sources, result.source], roadmap: null, status: "ready", message: "Material extracted. Generate a roadmap when ready." }, goal.revision);
-		} else if (input.action === "remove") store.save({ ...goal, sources: goal.sources.filter((source) => source.id !== input.sourceId), roadmap: null, status: "ready", message: "Material changed. Generate a new roadmap." }, goal.revision);
-		else if (input.action === "lock") {
+		} else if (input.action === "remove") {
+			store.deleteSourceIndex(input.sourceId);
+			store.save({ ...goal, sources: goal.sources.filter((source) => source.id !== input.sourceId), roadmap: null, status: "ready", message: "Material changed. Generate a new roadmap." }, goal.revision);
+		} else if (input.action === "setRole") {
+			if (!goal.sources.some((source) => source.id === input.sourceId)) throw new Error("Source not found.");
+			const sources = goal.sources.map((source) => source.id === input.sourceId ? { ...source, role: input.role } : source);
+			store.save({ ...goal, sources, roadmap: null, status: "ready", message: "Source role updated. Generate a roadmap when ready." }, goal.revision);
+		} else if (input.action === "setFocus") {
+			const focus = input.focus.trim();
+			store.save({ ...goal, focus: focus || undefined }, goal.revision);
+		} else if (input.action === "lock") {
 			if (!goal.roadmap) throw new Error("Generate and review a roadmap first.");
 			store.save({ ...goal, lockedAt: new Date().toISOString(), message: "Sources and roadmap locked. Lessons are ready." }, goal.revision);
 		} else {
 			if (!goal.sources.length) throw new Error("Add source material first.");
-			goal = store.save({ ...goal, status: "generating", message: "Reading material and building the roadmap…" }, goal.revision);
-			jobs.add(goal.id);
+			const mode = input.mode ?? recommendedMode(goal.sources);
+			if (mode === "deep" && !deepAllowed(goal.sources)) {
+				throw new Error(`Deep read is limited to ${SOURCE_LIMITS.deepMaxPassages.toLocaleString("en-US")} pages. Use Skim mode instead.`);
+			}
+			const nonOutlineCount = goal.sources.filter((source) => sourceRole(source) !== "outline" && source.passages.length > 0).length;
+			goal = store.save({
+				...goal,
+				status: "generating",
+				message: mode === "skim" ? "Skimming materials and building the roadmap…" : "Reading materials and building the roadmap…",
+			}, goal.revision);
+			const job = startRoadmapJob(goal.id, {
+				mode,
+				phase: mode === "deep" && nonOutlineCount > 0 ? "indexing" : "roadmap",
+				done: 0,
+				total: mode === "deep" && nonOutlineCount > 0 ? nonOutlineCount : 1,
+			});
+			const runGoal = goal;
 			void (async () => {
 				try {
+					const enrichedSources = await backfillMissingHeadings(runGoal.sources, store, job.controller.signal);
+					if (job.cancelled) return;
 					const spec = resolveRoleSpec("teacher", stores.settingsStore.readSettings());
 					if (!spec) throw new Error("Choose a teaching model in Settings.");
 					if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
 					if (!providerKeyPresent(spec.provider)) throw new Error("Connect the selected provider in Settings.");
-					const roadmap = await generateSourceRoadmap(goal, piEngineForSpec(spec, false));
-					store.save({ ...goal, roadmap, status: "ready", message: "Review the roadmap and sources, then lock them to begin." }, goal.revision);
-				} catch (error) { store.save({ ...goal, status: "failed", message: error instanceof Error ? error.message : "Roadmap generation failed" }, goal.revision); }
-				finally { jobs.delete(goal.id); }
+					const roadmap = await generateSourceRoadmap(
+						{ ...runGoal, sources: enrichedSources },
+						piEngineForSpec(spec, false),
+						{
+							mode,
+							signal: job.controller.signal,
+							cache: store.indexCache(),
+							onProgress: (progress) => updateRoadmapJobProgress(runGoal.id, job, progress),
+						},
+					);
+					if (job.cancelled) return;
+					store.save({ ...runGoal, sources: enrichedSources, roadmap, status: "ready", message: "Review the roadmap and sources, then lock them to begin." }, runGoal.revision);
+				} catch (error) {
+					if (job.cancelled) return;
+					const message = error instanceof Error && error.name === "AbortError"
+						? "Roadmap generation timed out. Try Skim mode or fewer sources."
+						: error instanceof Error ? error.message : "Roadmap generation failed";
+					try {
+						store.save({ ...runGoal, status: "failed", message }, runGoal.revision);
+					} catch {
+						// Revision moved (e.g., cancelled concurrently); nothing to overwrite.
+					}
+				} finally {
+					finishRoadmapJob(runGoal.id, job);
+				}
 			})();
 		}
 		return sourceLibrarySnapshot();
