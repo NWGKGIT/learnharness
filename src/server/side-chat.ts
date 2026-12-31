@@ -202,11 +202,13 @@ export function createSideChatService(deps: SideChatDeps): SideChatService {
 		if (!target && input.anchor) {
 			const segment = sideSegmentId(record.messages, input.anchor.messageId);
 			if (!segment) return Response.json({ error: "The source is not a teaching segment in this session" }, { status: 400 });
-			target = threads.find((thread) => thread.anchor.messageId === segment) ?? newSideThread({
+			const existing = threads.find((thread) => input.tabId ? thread.id === input.tabId : thread.anchor.messageId === segment);
+			if (existing && existing.anchor.messageId !== segment) return Response.json({ error: "This tab belongs to another passage" }, { status: 409 });
+			target = existing ?? newSideThread({
 				...input.anchor, messageId: segment, partId: `${segment}-t0`, blockIndex: 0,
 				// The client chooses a segment, not what the tutor allegedly said.
 				blockText: userFacingTextOf(record.messages.find((message) => message.id === segment && message.role === "assistant")?.content ?? [], failedOutputCallIds(record.messages)).join("\n\n").slice(0, 4_000) || "This teaching segment and its associated question.",
-			});
+			}, undefined, input.tabId);
 		}
 		if (!target) return Response.json({ error: "A teaching segment or threadId is required" }, { status: 400 });
 		if (input.quoteCitations) {

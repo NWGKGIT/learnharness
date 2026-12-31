@@ -448,7 +448,19 @@ describe("side chat service", () => {
 		assert.equal(service.list(chatId)!.threads.length, 1);
 	});
 
-	it("two selections and follow-ups in the same teaching segment share one conversation", async () => {
+	it("keeps separate tabs on the same passage and deduplicates a retried opening", async () => {
+		const { service, chatId, anchor, answer } = setup();
+		const ask = (id: string) => parseSideAskInput({ anchor, tabId: `side_test_${id}`, requestId: `ask_${id}`, text: id });
+		assert.throws(() => ask("invalid"));
+		for (const id of ["aaaaaaaa", "bbbbbbbb"]) {
+			answer("reply");
+			await readAll(await service.ask(chatId, ask(id)));
+		}
+		await readAll(await service.ask(chatId, ask("aaaaaaaa")));
+		assert.deepEqual(service.list(chatId)!.threads.map(t => t.messages.map(m => m.text)), [["aaaaaaaa", "reply"], ["bbbbbbbb", "reply"]]);
+	});
+
+	it("legacy requests with two selections and follow-ups in the same teaching segment share one conversation", async () => {
 		const { service, chatId, anchor, answer, contexts } = setup();
 		answer("one");
 		const first = (await readAll(await service.ask(chatId, { anchor, text: "q1", quotes: ["first selection"] }))).at(-1)!.thread!;
