@@ -15,12 +15,12 @@ function render(phase: LessonSession["phase"], mode: LessonSession["mode"] = "gu
 test("outline controls give way to the current section and then disappear on completion", () => {
 	const outline = render("outline");
 	assert.match(outline, /2 sections/);
-	assert.match(outline, /Start explanation/);
+	assert.match(outline, /Lock objectives/);
 	assert.doesNotMatch(outline, /Section 1 of|Review the graphical/);
 	assert.match(outline, /Guided/);
 	assert.doesNotMatch(outline, /<details/);
 	assert.match(render("explanation"), /Section 1 of 2/);
-	assert.doesNotMatch(render("explanation"), /Start explanation/);
+	assert.doesNotMatch(render("explanation"), /Lock objectives/);
 	assert.doesNotMatch(render("complete"), /<button|Section 1 of/);
 	assert.doesNotMatch(render("grill"), /Start grill/);
 });
@@ -29,7 +29,7 @@ test("lesson actions respect entry point and mastery requirements", () => {
 	assert.match(render("quick-check"), /Skip quick check/);
 	assert.match(render("review-gaps"), /Continue with gaps/);
 	assert.doesNotMatch(render("review-gaps", "strict"), /Continue with gaps/);
-	assert.match(render("outline", "guided", "grill"), /Start grill/);
+	assert.match(render("outline", "guided", "grill"), /Lock objectives/);
 	assert.doesNotMatch(render("outline", "guided", "grill"), /Start explanation/);
 });
 
