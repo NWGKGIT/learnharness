@@ -19,6 +19,8 @@ export const SOURCE_LIMITS = {
 	deepBatchChars: 40_000,
 	/** Outline text beyond this is truncated in the roadmap prompt. */
 	outlineChars: 30_000,
+	/** Cap any single material-map section so one ref never blows past lesson passage limits. */
+	maxSectionPassages: 40,
 } as const;
 
 /** A PDF bookmark (or Markdown heading) resolved to a 1-based page. */
@@ -156,14 +158,21 @@ export function buildMaterialMap(sources: LearningSource[]): MaterialMap {
 	const maps = sources.map((source): MaterialSourceMap => {
 		const role = sourceRole(source);
 		if (role === "outline") {
-			return { name: source.name, role, sections: [{ ref: mint(source.passages.map((p) => p.id)), title: "Course outline (full text provided separately)", preview: "", passageIds: source.passages.map((p) => p.id) }] };
+			const ids = source.passages.map((p) => p.id);
+			const sections: MaterialSection[] = [];
+			for (let i = 0; i < ids.length; i += SOURCE_LIMITS.maxSectionPassages) {
+				const slice = ids.slice(i, i + SOURCE_LIMITS.maxSectionPassages);
+				const part = ids.length > SOURCE_LIMITS.maxSectionPassages ? ` (part ${sections.length + 1})` : "";
+				sections.push({ ref: mint(slice), title: `Course outline${part} (full text provided separately)`, preview: "", passageIds: slice });
+			}
+			return { name: source.name, role, sections };
 		}
 		const sections: MaterialSection[] = [];
 		let key: string | undefined;
 		for (const unit of units(source)) {
 			const k = normalizeLabel(unit.label) || unit.label.toLowerCase();
 			const open = sections.at(-1);
-			if (open && k === key) {
+			if (open && k === key && open.passageIds.length + unit.passages.length <= SOURCE_LIMITS.maxSectionPassages) {
 				open.passageIds.push(...unit.passages.map((p) => p.id));
 				if (unit.page !== undefined && open.pages) open.pages[1] = unit.page;
 				continue;
