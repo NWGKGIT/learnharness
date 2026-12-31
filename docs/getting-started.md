@@ -1,6 +1,6 @@
 # Getting started
 
-For Linux x64 packages, see [this fork’s GitHub Releases](https://github.com/NWGKGIT/learnharness/releases). Packages are produced by the [Linux release workflow](desktop-release.md). For running from source, see [Development](development.md).
+Follow the [Linux x64 installation guide](desktop-release.md#install-on-linux-x64) to download, verify, and install an AppImage or Arch package. To run from source, see [Development](development.md).
 
 ## Connect models
 
@@ -67,13 +67,7 @@ The graph stores propositions and reasoning chains with source provenance, **not
 
 ## Data, privacy, and usage
 
-Chats, graph records, settings, and credentials live on your machine. Packaged desktop data normally lives under:
-
-| OS | Learning-data folder |
-| --- | --- |
-| macOS | `~/Library/Application Support/LearnHarness/data` |
-| Windows | `%APPDATA%\LearnHarness\data` |
-| Linux | `$XDG_CONFIG_HOME/LearnHarness/data`, or `~/.config/LearnHarness/data` |
+Both Linux packages use the same profile. The default learning-data directory is `$XDG_CONFIG_HOME/LearnHarness/data`, or `~/.config/LearnHarness/data` when `XDG_CONFIG_HOME` is unset. Close the app before backing up the profile.
 
 API-key files sit beside `data`, not inside it. They are plaintext with restrictive file permissions, not an encrypted vault. Keep complete profiles private; do not share credential files or raw debug captures in bug reports.
 
@@ -81,4 +75,6 @@ API-key files sit beside `data`, not inside it. They are plaintext with restrict
 
 Click the context/cost row beneath the composer for Session stats. Dollar figures estimate known API costs; subscription, CLI, and custom-endpoint usage are not treated as free. See [context, caching, and costs](compaction-accounting.md) for the details.
 
-Packaged apps support updates under **Settings → General**. Development builds do not run the updater. Report fork problems through [GitHub Issues](https://github.com/NWGKGIT/learnharness/issues), with reproduction steps and the app/OS version rather than private learning records or keys.
+Check for AppImage updates under **Settings → General**. To update an Arch installation, [install the new package with pacman](desktop-release.md#install-on-linux-x64). Development builds skip the updater.
+
+When [describing a bug](../CONTRIBUTING.md#bug-reports), include the app version, operating system and reproduction steps. Keep private learning records and keys out of reports.

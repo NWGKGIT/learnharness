@@ -1,45 +1,81 @@
 # Learning workspace
 
-This guide covers the additional learning workflows in this fork. Configure a model in **Settings → Providers** before starting a lesson or using model-powered organization and roadmap generation. For setup, see [Getting started](getting-started.md).
+Start in [Settings → Providers](getting-started.md#connect-models) to connect a model. The examples below follow a lesson about keeping Go services responsive under load. You can use the same workflow for other topics.
 
 ## Learn and Grill
 
-Choose **Learn**, enter a topic, and select an advancement mode:
+| Start with | What happens |
+| --- | --- |
+| **Learn** | Describe a topic. Take a short diagnostic or skip it, review the lesson outline, and work through explanations. Start the Grill when you are ready. |
+| **Grill** | Enter a topic you already know. The tutor prepares objectives and goes straight to assessment, then revisits gaps. |
+| **Practice** | Work through a separate problem session and record your reasoning as you go. |
 
-- **Guided** allows you to continue while recording gaps.
-- **Strict mastery** requires evidence for each objective before advancement.
+For lessons and Grill, **Guided** lets you advance with gaps recorded. **Strict mastery** requires evidence for each objective before you advance. Open **Outline** to see where you are. The **Plan** diagram shows how the sections fit together.
 
-A lesson can begin with a short diagnostic, which you can skip. It then presents a graphical map and explanations for its sections. Start the **Grill** when you are ready to assess an explanation; review and retest gaps as the session progresses. The map and phase history make the current position visible. An assessment that used revealed exercise cases is treated as assisted; a fresh task is needed for unassisted evidence.
+![Grill start screen with the topic field and Guided or Strict mastery choices](assets/workspace/grill-entry.png)
 
-Choose **Grill** from the sidebar to assess a topic without the initial diagnostic and explanation. It prepares an outline and objectives first. **Practice** is a separate existing workflow for problem sessions.
+## Side questions
+
+Select a passage or code in a tutor message and choose **Ask on the side**, or open **Side questions** with **Ctrl+J**. For example, ask why limiting active workers still leaves a queue of waiting goroutines. Switch between **Side question** and **Code** in the right panel without closing the lesson.
+
+The helper can read the lesson. Its replies are saved with the session and stay out of the main tutor’s context, summaries, and session search. The helper still sends requests to the configured model.
+
+![A Go lesson with a side question open next to the Code tab](assets/workspace/multi-panel-side-questions.png)
 
 ## Coding exercises
 
-When the tutor assigns a runnable program, the code workspace opens with the task and starter code. It keeps separate local drafts for each task and for scratch code. Outside Grill, Run uses your standard input and Submit sends your program and output to the tutor for ungraded feedback.
+Start Docker, then open **Settings → Languages**. Choose **Pin image** for an available local image, or **Install** or **Build** to prepare a missing runtime. **Verify** checks a configured language. See [local runner setup](../scripts/runners/README.md) for image names, resource limits, and manual setup.
 
-During Grill, LearnHarness validates the tutor’s reference solution before offering the task. **Run** checks visible examples. **Submit** checks all cases and sends the recorded result to the tutor. Submission reveals hidden cases. Cancellation or an unavailable runtime preserves the attempt. Passing tests alone does not establish mastery.
+![Programming Languages settings showing the preferred language and the state of each Docker runtime](assets/workspace/settings-languages.png)
 
-Start Docker and open **Settings → Programming Languages**. Choose **Configure** to use an existing image or **Install** to download or build one. The same controls appear when an assignment needs setup. After setup, the workspace resumes the saved task. LearnHarness supports single-file Java, Go, Python, JavaScript and TypeScript programs using the standard library. See [Local exercise runtimes](../scripts/runners/README.md) for manual setup.
+Open **Code** with **Ctrl+E**. The editor supports single-file Java, Go, Python, JavaScript, and TypeScript programs. Use **Task** for the assigned solution and **Scratch** for experiments with your own input. Each keeps its own draft.
+
+- Expand the task title for the brief and examples. **Ctrl+Space** requests completions and **Alt+Shift+F** formats code.
+- In Grill, **Run** checks the visible examples. Expand a failed case to compare expected and actual output. Use **Output** for program or compiler messages.
+- **Submit** checks the full case set in Grill and shares the recorded result with the tutor. Once hidden cases are revealed, later attempts count as assisted. A fresh task is needed for unassisted evidence.
+- Outside Grill, **Run** uses your input and **Submit** sends the program and output for ungraded feedback.
+
+![Go editor suggesting fmt functions while the task brief is expanded](assets/workspace/go-code-autocomplete.png)
+
+<details>
+<summary>Inspect a failing Java example</summary>
+
+![Java LRU exercise with the expected and actual output compared in the Cases panel](assets/workspace/java-code-diff-debug.png)
+
+</details>
 
 ## Sources and roadmaps
 
-1. Open **Sources** and create a learning goal.
-2. Add pasted text, code, Markdown, a webpage, or an uploaded text/code/Markdown file or text-based PDF. Files and webpages are limited to 20 MB; scanned PDFs require OCR beforehand.
-3. Generate a roadmap, inspect its lessons, dependencies, objectives, and source passages, and regenerate it if needed.
-4. Confirm the permanent lock of that goal's materials and roadmap, select an advancement mode, and start a lesson.
+1. Choose **Sources → New goal**. Add pasted text, code, Markdown, a webpage, a supported text file, or a text-based PDF. Files and webpages are limited to 20 MB. Run OCR on scanned PDFs first.
+2. Open **Materials** to search the passages and compare **Formatted** with **Raw text**. Check that the passages you want to study survived import.
+3. Generate a **Roadmap**. Expand a lesson to inspect its objectives and source passages. Editing materials invalidates an unlocked draft, so regenerate it after making changes.
+4. Review the lesson order before locking. **Locking is permanent for that goal.** To change the material later, create another goal. Choose an advancement mode and start a lesson.
 
-Source changes invalidate an unlocked draft roadmap. A locked goal cannot be edited or regenerated; create another goal for a different set of materials. Source-backed lesson instructions direct the tutor to cite passages and identify additional context. Model-generated roadmaps and explanations should be reviewed against the source.
+![Materials reader showing searchable source passages about TCP stream boundaries](assets/workspace/sources-materials-reader.png)
+
+The map shows dependencies and your current lesson. Follow citations back to the original material when checking a generated explanation.
+
+![A locked Go roadmap with a dependency diagram and expandable lesson details](assets/workspace/sources-roadmap.png)
 
 ## Notes
 
-The **Notes** workspace is an independent library: pasted snippets are organized into topic pages, with search, editing, original snippets, conflict review, and revision history. Related additions can be merged and duplicates skipped. The **Graph** view links notes through shared concepts; it is separate from the lesson knowledge graph and does not automatically connect notes to lessons or Sources.
+Choose **New note** to write a page yourself, or **Organize** to have a model sort a snippet into the library. Related snippets can be merged into existing pages. The original snippet stays available for review if organization fails. Local Ollama embeddings can help rank related pages. The app falls back to text matching when they are unavailable.
 
-![Notes library](assets/fork-notes.png)
+![Notes reader showing a page about bounded admission with a table of contents and a Go example](assets/workspace/notes-reading.png)
 
-![Notes graph](assets/fork-notes-graph.png)
+Use **Edit** to change the title, concepts, tags, or individual blocks. Preview a draft and save with **Ctrl+S**. **History** shows earlier versions of the selected note. **Activity** helps you review organization results and conflicts across the library.
 
-Organization uses a configured model. Local Ollama embeddings can help rank related pages; when unavailable, the workspace falls back to text matching and reports that limitation. Originals are retained for review and retry if organization fails.
+<details>
+<summary>See the block editor</summary>
+
+![Editing headings, prose, and callouts alongside the note’s concepts and tags](assets/workspace/notes-editor.png)
+
+</details>
+
+Switch to **Graph** with **G** to explore pages linked by shared concepts. Try **Force**, **Radial**, **Hierarchy**, or **Clusters**. The separate learning graph shows propositions and reasoning chains extracted from sessions and imports. Neither graph measures mastery.
+
+![Notes connected through shared concepts in the radial layout](assets/workspace/notes-graph-radial.png)
 
 ## Storage and privacy
 
-Lesson state, source-library state, and Notes use separate local SQLite stores alongside the existing chat and graph data. Model providers can receive the material needed for their work; local storage is not a guarantee of offline processing. See [Getting started: data and privacy](getting-started.md#data-privacy-and-usage).
+Lessons, source goals, and notes use separate local SQLite stores alongside the chat and graph records. Model providers can receive material needed for lessons, roadmap generation, or note organization. See [data and privacy](getting-started.md#data-privacy-and-usage) and [keyboard shortcuts](keyboard.md).

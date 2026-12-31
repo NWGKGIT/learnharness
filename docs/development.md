@@ -8,14 +8,14 @@ CI and release builds use **Node 26**. Use the lockfile and a compatible native 
 
 ```sh
 npm ci
-npm run plugins:setup  # generate local SDKs and install locked source-plugin dependencies
+npm run plugins:setup  # generate the SDK once and install source-plugin dependencies
 npm run dev            # normally http://localhost:3000
 npm run desktop:dev    # Next dev + Electron on localhost:3000
 ```
 
-`plugins:setup` prepares each source package under `plugins/`: it generates its ignored `.sdk/` when needed, then runs `npm ci`. Run it after a fresh checkout and again after public API or plugin lockfile changes. Root typecheck/build includes plugin sources, so CI uses the same preparation. It does not build plugin bundles, install/enable plugins in your learning-data directory, or populate `core-plugins/`.
+Run `npm run plugins:setup` on a fresh checkout and after changes to the public plugin API or a plugin lockfile. It generates the type-only SDK once for all source projects that use it and installs their locked dependencies in parallel. The host supplies the SDK peer packages. The desktop CI job uses `-- --core-only` for bundling. Use the full setup for development and typechecking.
 
-`npm run plugins:build-core` builds the IDs in `core-plugins.json` and stages complete app-owned packages in generated `core-plugins/<id>/`. `dev` and `build` run it automatically; `desktop:dev`, `desktop:dist` and `dev:fresh` use those entry points. Core code loads directly from this directory; restart the server after source edits/rebuilding (there is no plugin hot reload). Do not use raw `next dev`/`next build` without first staging core packages. Fresh checkouts need `plugins:setup` before these commands.
+`npm run plugins:build-core` builds the IDs in `core-plugins.json` and stages complete app-owned packages in generated `core-plugins/<id>/`. `dev`, `build` and `desktop:build` stage the plugins automatically. The same applies to `desktop:dev`, `desktop:dist` and `dev:fresh`. Restart the server to pick up rebuilt core plugins. Do not use raw `next dev`/`next build` without first staging core packages. Fresh checkouts need `plugins:setup` before these commands.
 
 `desktop:dev` waits for the development server to answer HTTP before opening its Electron window, including core-package staging and first-route compilation. Startup has a 30-second total budget; an unavailable server produces a terminal/log error and unsuccessful exit, while Next's development error pages remain visible normally.
 
@@ -30,7 +30,7 @@ npm run build          # stage core plugins, then Next production/standalone bui
 npm start              # serve the production build with Next
 ```
 
-`npm run desktop:dist` is the local **signed macOS** packaging path, not a portable unsigned shortcut. Prerequisites and Windows/Linux instructions are in [Desktop builds and releases](desktop-release.md).
+`npm run desktop:dist` builds and verifies a Linux x64 AppImage and Arch package under `dist/<version>/`. See [Desktop builds and releases](desktop-release.md) for tools, runtime checks, and installation.
 
 ### Other devices on your network
 
@@ -107,21 +107,30 @@ For frontend failures, inspect the actual UI, requests, console, and state. A st
 
 ## Checks
 
+From a checkout prepared with `npm ci` and `npm run plugins:setup`, choose the smallest check that covers the change. Passing paths to `npm test` runs only those files.
+
 ```sh
-npm test               # node:test via tsx; injected engines, fixtures, fake transports
-npm run typecheck      # tsc --noEmit
-npm run lint           # ESLint, including import restrictions
-npm run build          # Next production build
+npm test -- tests/code-intelligence.test.ts tests/lesson-chat.test.tsx
+npm test               # all root TypeScript and TSX suites, isolated by file
+npm run test:skills    # Python readers for local learning records
+npm run test:native    # PDF, SVG and browser helpers under Electron's Node
+npm run typecheck      # generate Next route types and check the whole project
+npm run lint           # import restrictions and Next rules, with a local cache
+npm run build          # production web build and downloadable plugin guide
+npm run desktop:build  # standalone payload and Electron runtime checks
 ```
 
-The suite requires no paid models or real sign-in. Some tests use temporary files, native processes, or local fake endpoints: deterministic does not mean every test is pure or cannot bind a loopback port. Inspect focused-suite setup before running beside a live app.
+The [CI workflow](../.github/workflows/ci.yml) runs two jobs in parallel. The quality job checks routes, sources, plugins and tests with TypeScript, then runs the root suites, Python checks and lint. The desktop job installs only runtime dependencies for the core plugins, runs the native tests, builds and probes the standalone server, and measures lesson labels in Chrome. That job delegates typechecking to the quality job. Ordinary local builds keep Next’s typecheck enabled.
 
-[Golden fixtures](../tests/fixtures/golden-data/README.md) exercise saved records through production paths. Keep compatibility expectations with intentional format changes; do not hand-edit fixture content to make tests pass. [Standalone skill-reader tests](../tests/skills/README.md) run separately with Python and no app runtime.
+Tests need no paid models or real sign-in. Some use temporary files, native processes or loopback servers. The optional [Docker integration tests](../scripts/runners/README.md) require configured runtimes. Plugin projects also have [their own checks](plugin-examples.md).
 
-Additional runtime gates have prerequisites:
+The [saved fixtures](../tests/fixtures/golden-data/README.md) cover older records in the [Python readers](../tests/skills/README.md) and provide the lesson used by the browser check.
+
+Additional runtime checks have specific prerequisites.
 
 | Check | Prerequisite / purpose |
 | --- | --- |
+| `node scripts/smoke-plan-labels.mjs --no-screenshots` | Production build and Chrome. Set `CHROME_PATH` for Chromium. Omit the flag to keep screenshots with the results. |
 | `node scripts/smoke-provider-runtime.mjs` | Fresh build; traced provider payload/runtime paths with fixtures. Also used during packaging. |
 | `node scripts/smoke-web-subscriptions.mjs` | Build, no dev server running; isolated synthetic connection checks, external traffic blocked. Briefly changes/restores a source mtime to exercise reload. |
 | `node scripts/build-plugin-types.mjs` | Builds the portable type-only plugin SDK under `dist/plugin-sdk`. |

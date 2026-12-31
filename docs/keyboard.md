@@ -1,8 +1,8 @@
 # Keyboard shortcuts
 
-**Mod** means ⌘ on macOS and Ctrl on Windows/Linux; the dispatcher accepts
-either modifier on every platform. Press **?** outside a text field for the
-in-app cheat sheet. See [Getting started](getting-started.md) for setup.
+**Mod** means **Ctrl** on Linux. The app also accepts the Command key.
+Press **?** outside a text field for the in-app cheat sheet. Open
+**Settings → Keyboard** to rebind actions or restore the defaults.
 
 ## Default key map
 
@@ -17,17 +17,50 @@ in-app cheat sheet. See [Getting started](getting-started.md) for setup.
 | Toggle right panel | Mod+Shift+B |
 | Close right panel tab | Mod+W (while focused in a right-panel tab) |
 | Search sessions | Mod+Shift+F |
+| Open Sources or Notes | Alt+1 or Alt+2 |
+| Start Learn, Grill, or Practice | Alt+3, Alt+4, or Alt+5 |
 | Graph view | Mod+G |
 | New session | Mod+N |
 | Rename current session | F2 |
+| Toggle side questions | Mod+J |
+| Toggle the lesson outline | Mod+Shift+O |
+| Toggle the full plan diagram | Mod+Shift+P |
+| Toggle the code workspace | Mod+E |
+| Maximize or restore the code workspace | Mod+Shift+M |
 | Toggle all your thinking in the session | Mod+T |
 | Toggle all Why explanations in the session | Mod+Y |
 | Toggle all agent thinking in the session | Unbound |
 | Find in session / search graph or chains view | Mod+F |
 | Shortcut cheat sheet | ? |
 
-Surface-specific actions require their surface to be mounted. Bare shortcuts
-such as **?** and **F2** do not fire while typing; modifier shortcuts still do.
+Shortcuts for a specific view work while that view is open. Bare shortcuts
+such as **?** and **F2** stay inactive while typing.
+
+## Workspace shortcuts
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| Code editor | Ctrl+Space, Alt+Shift+F | Request completions, format code |
+| Code editor | Mod+Enter, Mod+Shift+Enter | Run, submit |
+| Code workspace | Alt+B, Alt+R | Toggle the task brief or results |
+| Code workspace | Alt+S | Switch between Task and Scratch |
+| Sources and Notes | / | Focus search |
+| Sources and Notes | J, K | Next or previous goal or note |
+| Sources | N | Create a learning goal |
+| Sources | 1, 2, 3 | Roadmap, Materials, Add (unlocked goals only) |
+| Materials or citation reader | M | Switch between formatted and raw text |
+| Materials or citation reader | `[`, `]` | Previous or next source, or citation in the open drawer |
+| Notes | N, O | Write a new note or organize a snippet |
+| Notes | E, Mod+S | Edit the selected note, save the draft |
+| Notes | P, H | Toggle the pin, open or close Activity |
+| Notes | G | Switch between the library and its graph |
+| Both graphs | /, 0 | Focus search, fit the graph to the view |
+| Notes graph | 1–4 | Force, Radial, Hierarchy, Clusters |
+| Learning graph | 1–5 | Select a layout in menu order |
+
+See the [workspace guide](personal-learning-harness.md) for examples of each view.
+
+## Lessons and rebinding
 
 In an active lesson, choose **Side questions** or press **Mod+J** to open the split panel. Select tutor text or code and choose **Ask on the side** to quote it. The helper can read the lesson. Saved side exchanges stay out of tutor requests, summaries and session search. Earlier replies and summaries may still reflect exchanges shared by older versions. Reopening remembers
 your last Pin or Unpin choice in browser storage. The desktop app may forget this

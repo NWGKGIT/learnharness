@@ -1,17 +1,9 @@
-# Golden fixtures — real user data, read through production paths
+# Saved learning records
 
-**The law (owner ruling, 2026-10-10):** this directory is a REAL data dir —
-verbatim records written by the real application code, never hand-edited. Any
-intentional on-disk format change updates these fixtures IN THE SAME COMMIT;
-an unintentional change fails `tests/golden-fixtures.test.ts`. When schema
-stamps land (Wave D), the stamping commit updates these files with it.
-
-`tests/golden-fixtures.test.ts` copies this dir to a temp dir, points the
-production stores at it via the `LH_DATA_DIR` seam, and reads EVERYTHING
-through the real read paths — chat records (contract folds + the LLM wire
-flattening), graph ledgers (shape guards + the full derivation), jobs,
-settings. It also pins marker COVERAGE: every custom-marker kind and the
-core tool surface must appear in real data here.
+The [Python skill tests](../../skills/README.md) read these records directly.
+The [plan label check](../../../scripts/smoke-plan-labels.mjs) works on a
+temporary copy and derives additional lesson titles from the teaching session.
+Keep the original records intact so the readers continue to exercise older data.
 
 ## What's inside
 
@@ -31,17 +23,8 @@ core tool surface must appear in real data here.
   learner, demo done, visual done, pdf error.
 - `settings.json` — the stamped settings record (version 1, model slots).
 
-## Regenerating / extending
+## Extending the fixtures
 
-Run the app (`npm run dev`), exercise the feature against `data/`, then copy
-the produced record in verbatim. Do not hand-edit content; if a record needs
-pruning, re-run the flow instead.
-
-## Stamps
-
-These files are deliberately the UNSTAMPED legacy shape (schema-stamp wave,
-2026-10-10): lazy v1 means absence reads as current-valid, so this set pins
-the pre-stamp read path forever. Stamped writes (chat `version: 1`, the
-`graph/format.json` sidecar) are pinned by `tests/schema-stamps.test.ts`.
-New records copied in after their first post-stamp write will carry the
-stamps — that shape is equally current-valid.
+Use a disposable profile and synthetic session content. Check for credentials,
+personal information and private paths before copying any new records. Preserve
+the existing unstamped chat and graph files when adding newer formats.

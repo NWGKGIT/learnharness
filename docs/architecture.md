@@ -170,9 +170,13 @@ Extraction is the construction writer, not the only mutation: source/session/nod
 | Data | Files |
 | --- | --- |
 | Conversations, plans, usage, image snapshots, side questions | `chats/*.json` |
+| Lesson phases, objectives and assessment evidence | `learning-workspace.sqlite` |
+| Source goals, materials, passages and roadmaps | `source-library.sqlite` |
+| Notes, snippets, concepts and revisions | `notes.sqlite` |
+| Pinned Docker image IDs for exercises | `runners.json` |
 | Worker computation and delivery obligations | `jobs/*.json` |
 | Propositions, chains, checkpoints, coverage | `graph/{nodes,chains,sessions,coverage}.jsonl` |
-| Sources, organization, positions, render preferences | JSON maps under `graph/` |
+| Learning graph sources, organization, positions, render preferences | JSON maps under `graph/` |
 | Preferences and prompt overrides | `settings.json`, `prompts/` |
 | Core plugin writable records | `core-plugin-data/<id>/` |
 | Community plugin code and writable records | `plugins/<id>/{dist,data}/` |
@@ -222,4 +226,14 @@ Native and plugin dialogs, anchored popups and page surfaces share [`interaction
 
 ## Verification starting points
 
-Tests use injected engines/ports, fake transports, and renderer seams. Start with `chat-flow`, `session-core`, `turn-recovery`, `job-delivery-recovery`, `extraction`, `notes-import-route`, `practice-flow`, `prompt-overrides`, `golden-fixtures`, and `plugin-*` under `tests/`. Fixture checks establish their exercised contracts, not live account entitlements, teaching quality, or cross-process durability. Commands and runtime prerequisites belong in [Development](development.md#checks). Historical plugin verification records live in the [archive](archive/plugin-implementation-history.md), not the current runtime contract.
+Pass paths from [tests](../tests/) to `npm test --` for focused checks. The [development guide](development.md#checks) covers setup and the full suite.
+
+| Area | Starting points |
+| --- | --- |
+| Lessons, Grill and practice | [Session state](../tests/learning-session.test.ts), [lesson UI](../tests/lesson-chat.test.tsx), [practice flow](../tests/practice-flow.test.ts) |
+| Workspace storage | [Source recovery](../tests/source-library-recovery.test.ts), [notes](../tests/notes.test.ts), [atomic writes](../tests/atomic-write.test.ts) |
+| Exercise execution | [Case validation](../tests/coding-exercises.test.ts), [runner isolation](../tests/exercise-runner.test.ts), [Docker setup](../scripts/runners/README.md) |
+| Chat and graph | [Chat flow](../tests/chat-flow.test.ts), [turn recovery](../tests/turn-recovery.test.ts), [extraction](../tests/extraction.test.ts) |
+| Plugins and packaging | [Core plugin setup](../tests/core-plugins.test.ts), [plugin contracts](../tests/plugins-contract.test.ts), [Linux release assets](../tests/linux-release.test.ts) |
+
+These checks use fixtures and fake transports. Live account entitlements and teaching quality need separate evaluation. Historical plugin verification records live in the [archive](archive/plugin-implementation-history.md).

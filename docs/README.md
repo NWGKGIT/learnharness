@@ -2,8 +2,10 @@
 
 ## User guides
 
+- [Install or update on Linux](desktop-release.md#install-on-linux-x64) — AppImage and Arch package instructions.
 - [Learning workspace](personal-learning-harness.md) — lessons, Grill, coding exercises, Sources, and Notes.
 - [Getting started](getting-started.md) — connections, models, sessions, dictation, files, and notes imports.
+- [Local exercise runtimes](../scripts/runners/README.md) — Docker setup and verification for the five supported languages.
 - [Keyboard shortcuts](keyboard.md) — defaults, rebinding, and navigation.
 - [Claude Code](claude-code.md) — use an installed CLI and troubleshoot its connection.
 - [Custom and local models](custom-providers.md) — configure an OpenAI-compatible endpoint.

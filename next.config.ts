@@ -10,47 +10,28 @@ const nextConfig: NextConfig = {
 	// Leave multipart headroom above the 25 MiB file allowance. This is a
 	// proxy buffer, not a rejection gate: the import route also bounds reads,
 	// validates actual file bytes and handles incomplete multipart bodies.
-	experimental: { proxyClientMaxBodySize: MAX_IMPORT_BODY_BYTES },
-	// Desktop target (Electron wrapper, 2026-09-17): standalone output = a
-	// self-contained .next/standalone/server.js the Electron shell spawns
-	// on 127.0.0.1. Harmless for plain web deploys (extra build output).
-	// The manual copies the docs require — public/ and .next/static — are
-	// done by scripts/build-server.mjs.
+	experimental: {
+		proxyClientMaxBodySize: MAX_IMPORT_BODY_BYTES,
+		// GitHub runners are discarded after one build. Keep warm rebuilds locally.
+		turbopackFileSystemCacheForBuild: process.env.GITHUB_ACTIONS !== "true",
+	},
+	// Only the CI desktop job has a sibling running next typegen and full tsc.
+	// Next's built-in checker omits test diagnostics. Local builds still run it.
+	typescript: { ignoreBuildErrors: process.env.GITHUB_ACTIONS === "true" && process.env.LH_SEPARATE_TYPECHECK === "1" },
+	// Electron runs standalone/server.js. build-server.mjs adds public and
+	// .next/static, then checks the payload for leaked data and credentials.
 	output: "standalone",
-	// SAFETY (empirically verified 2026-09-17): without this, output file
-	// tracing sweeps the repo's real data/ — chat records, graph ledgers —
-	// INTO the standalone bundle. A shipped desktop app would carry the
-	// developer's session data inside it.
-	//
-	// SECRETS (2026-10-08, caught in the payload audit): the same sweep
-	// ships the repo-root auth.json — the DEV BYOK key store — byte-identical
-	// into the DMG (the packaged app never reads it: the shell passes
-	// LH_AUTH_FILE → userData). Excluded here; build-server.mjs also REFUSES
-	// to package any standalone still containing it. .env* belt-and-braces
-	// the same class. Next also copies loaded bare .env after tracing;
-	// the build-server refusal remains required even with these excludes.
-	//
-	// ⚠ EXCLUDE PATTERNS ARE LOAD-BEARING IN WAYS THE DOCS DON'T DESCRIBE
-	// (empirically established 2026-10-08): adding dir excludes like
-	// "dist/**/*" / "./dist/**/*" for repo-root output dirs STRIPPED THE
-	// server-external packages (pi-ai / pi-agent-core lost everything
-	// under their dist/ — the traced copy collapsed to a bare package.json
-	// and the packaged server died on ERR_MODULE_NOT_FOUND; openai/
-	// @anthropic-ai — pi-ai's deps — vanished from the trace entirely).
-	// Anchored "./"-prefixed forms behave the same. **/data/**/* fixes
-	// suffix matching in Next's JavaScript collector, but NOT its native
-	// Turbopack tracer: that still prunes gcp-metadata and its private deps.
-	// Keep the narrow closure workaround below AND the native runtime gate.
-	// Real SDK data/ directories still need their explicit includes too.
-	// The recursive-DMG payload (repo dist/ swept into the bundle, shipping
-	// the previous build inside the next) is instead prevented by the
-	// desktop:dist clean step AND targeted post-trace curation in
-	// scripts/build-server.mjs (2026-10-11): remove standalone-root dist/
-	// and node_modules/electron/ (the demo helper's DEV runtime; packaged
-	// helpers use the app's own binary). Runtime dependencies' dist/ dirs
-	// stay intact, and the script guards against leaked data/keys.
+	// A generic dist/**/* exclusion also strips runtime files from external
+	// packages such as pi-ai. Limit build exclusions to the dev Electron
+	// binary and Linux installer outputs. Packaged helpers use process.execPath.
+	// The data exclusion also prunes SDK resources in Turbopack, so keep
+	// the explicit runtime includes below and the provider smoke test.
 	outputFileTracingExcludes: {
 		"*": [
+			"node_modules/electron/dist/**/*",
+			"dist/**/linux-unpacked/**/*",
+			"dist/**/*.AppImage",
+			"dist/**/*.pacman",
 			"**/data/**/*",
 			"auth.json",
 			"chatgpt-credentials.json*",

@@ -37,9 +37,8 @@ In labelled answer/Why reveals, only the first direct paragraph is inline with i
 
 ## Verification
 
-- `tests/content-recovery.test.ts`: recovery/preservation, code, rows, and comments.
-- `tests/escaped-code-recovery.test.tsx`: encoding profiles, exact code-copy contents, native literals/math, previews, and pending → saved/answered source preservation.
-- `tests/tool-content-presentation.test.tsx`: synthetic corpus, historical joins, ambiguity.
-- `tests/tool-content-interaction.test.tsx`: selection/submission/persistence/reveal and paragraphs.
-
-`scripts/replay-tool-rendering-corpus.ts` can replay a separately supplied frozen corpus offline, checking hashes and source/render/answer preservation. Corpus collection and larger diagnostic runs are not prerequisites for unit tests. The Markdown, card, practice, shape, and grading suites remain relevant.
+Check the same example while a question is pending, after answering, and after
+reopening the saved session. Compare copied code with the original input and
+confirm that the selected values, order and verdict stay unchanged. The
+[answer presentation code](../src/core/answer-presentation.ts) handles the
+join between saved answers and display labels.
