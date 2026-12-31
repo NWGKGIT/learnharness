@@ -105,7 +105,7 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	// used, felt laggy. Session navigation lives IN the search now — ↑/↓
 	// walk the filtered list, Enter opens (first match when nothing
 	// walked) — see sidebar.tsx's search input.)
-	{ id: "jump-graph", label: "Graph view", scope: "global", binding: "mod+g" },
+	{ id: "jump-graph", label: "Knowledge", scope: "global", binding: "mod+g" },
 	{ id: "go-sources", label: "Go to Sources", scope: "global", binding: "alt+1" },
 	{ id: "go-notes", label: "Go to Notes", scope: "global", binding: "alt+2" },
 	{ id: "go-learn", label: "New lesson (Learn)", scope: "global", binding: "alt+3" },

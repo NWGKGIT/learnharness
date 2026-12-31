@@ -7,7 +7,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import { HostDialog } from "@/components/host-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { DumbbellIcon, FlameIcon, FolderPlusIcon, LibraryIcon, NotebookPenIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { DumbbellIcon, FlameIcon, FolderPlusIcon, LibraryIcon, NetworkIcon, NotebookPenIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -867,12 +867,7 @@ function SessionsSidebar() {
 					{/* Hover mirrors the ghost toggle buttons (owner ask, 2026-09-17):
 					    same size-9 chip geometry, same hover:bg-accent treatment. */}
 					<Hint
-						// Kept (owner, subtlety round 2026-09-25) but to the RIGHT
-						// of the logo, carrying its real shortcut: ⌘G jumps to
-						// the graph view (keyboard-shortcuts routes it to "/",
-						// the same destination as this logo).
 						label="Home"
-						action="jump-graph"
 						side="right"
 					>
 						<Link
@@ -923,6 +918,14 @@ function SessionsSidebar() {
 						>
 							<NotebookPenIcon className="size-3" aria-hidden="true" />
 							Notes
+						</Link>
+					</Hint>
+					<Hint label="Knowledge" action="jump-graph" side="right">
+						<Link href="/knowledge" aria-current={pathname === "/knowledge" ? "page" : undefined}
+							className={cn("flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent hover:text-foreground",
+								pathname === "/knowledge" ? "bg-accent text-foreground" : "text-muted-foreground")}>
+							<NetworkIcon className="size-3" aria-hidden />
+							Knowledge
 						</Link>
 					</Hint>
 					<div className="col-span-2 my-1 border-t border-border/50" aria-hidden="true" />
