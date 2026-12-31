@@ -96,3 +96,13 @@ test("1760px wide viewport supports Chat + Code + Side Questions simultaneously"
 	assert.equal(layout.showSidePane, true);
 	assert.ok(layout.chatWidth >= 600, `got ${layout.chatWidth}`);
 });
+
+test("resizing the map leaves room for the transcript and side questions", () => {
+	const base = { codeOpen: false, codeMaximized: false, preferredCodeWidth: DEFAULT_CODE_WIDTH,
+		sideDocked: true, sidePanelWidth: 352, lessonDrawerOpen: true, activeCompanionTab: "side" as const, drawerWidth: 540 };
+	const wide = computeLessonWorkspaceLayout({ ...base, frameWidth: 1500 });
+	assert.equal(wide.lessonDrawerWidth, 540);
+	const narrow = computeLessonWorkspaceLayout({ ...base, frameWidth: 980 });
+	assert.ok(narrow.chatWidth >= MIN_CHAT_WIDTH_COMPACT);
+	assert.equal(narrow.chatWidth + narrow.lessonDrawerWidth + 352, 980);
+});

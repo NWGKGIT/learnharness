@@ -7,7 +7,8 @@ import { LessonPlan } from "./lesson-plan";
 import { Button } from "./ui/button";
 import { Disclosure } from "./ui/disclosure";
 import { cn } from "@/lib/utils";
-import type { LessonDrawerMode } from "./lesson-layout";
+import { SplitHandle } from "./ui/split-handle";
+import { LESSON_DRAWER_WIDTH, type LessonDrawerMode } from "./lesson-layout";
 
 const phaseLabels: Record<LessonSession["phase"], string> = {
 	"quick-check": "Quick check",
@@ -48,13 +49,15 @@ export function summarizeLessonProgress(session: LessonSession) {
 export function LessonNavigation({
 	session,
 	mode = "inline",
-	width = 264,
+	width = LESSON_DRAWER_WIDTH, maxWidth, onResize,
 	onOpenPlan,
 	onClose,
 }: {
 	session: LessonSession;
 	mode?: LessonDrawerMode;
 	width?: number;
+	maxWidth: number;
+	onResize: (width: number) => void;
 	onOpenPlan: () => void;
 	onClose?: () => void;
 }) {
@@ -116,10 +119,12 @@ export function LessonNavigation({
 			aria-label="Lesson map and objectives"
 			style={{ width: `${width}px` }}
 			className={cn(
-				"flex h-full shrink-0 flex-col border-r border-border bg-background text-sm",
+				"relative flex h-full shrink-0 flex-col border-r border-border bg-background text-sm",
 				mode === "overlay" && "shadow-xl",
 			)}
 		>
+			<SplitHandle orientation="vertical" label="Resize lesson map" min={240} max={maxWidth} value={width}
+				className="absolute inset-y-0 right-0" onResize={onResize} onReset={() => onResize(LESSON_DRAWER_WIDTH)} />
 			<div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
 				<div className="min-w-0">
 					<h2 className="truncate font-ui text-xs font-medium uppercase tracking-wider text-foreground">

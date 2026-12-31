@@ -285,7 +285,7 @@ try {
 		fs.mkdirSync(screenshotDir, { recursive: true });
 		const panel = '[data-right-panel]:not([hidden])';
 		const show = '[aria-label="Show right panel"]:not([hidden])';
-		const nativeSide = '[data-testid="side-conversation-button"]';
+		const nativeSide = '[data-testid="side-question-toggle"]';
 		const invert = '[aria-label="Invert figure brightness"]';
 		const ordinaryFigure = `[data-testid="visual-card"]:has(${invert})`;
 		for (const [mode, theme] of [['dark', 'default'], ['light', 'ivory']]) {

@@ -36,6 +36,7 @@ export interface LessonLayoutInput {
 	/** Measured or default width of the docked right panel. */
 	sidePanelWidth?: number;
 	lessonDrawerOpen: boolean;
+	drawerWidth?: number;
 	/** Which companion tab is active when Code + Side Questions share a single right slot. */
 	activeCompanionTab: "code" | "side";
 }
@@ -47,6 +48,7 @@ export interface LessonLayoutResult {
 	codeMaxWidth: number;
 	lessonDrawerMode: LessonDrawerMode;
 	lessonDrawerWidth: number;
+	drawerMaxWidth: number;
 	companionMode: RightCompanionMode;
 	showCodePane: boolean;
 	showSidePane: boolean;
@@ -65,10 +67,12 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 	// Otherwise it opens as a non-crushing overlay drawer, reachable at every viewport width.
 	const lessonDrawerMode: LessonDrawerMode = !input.lessonDrawerOpen
 		? "closed"
-		: !input.codeOpen && frame >= INLINE_LESSON_DRAWER_MIN_FRAME
+		: !input.codeOpen && frame >= Math.max(INLINE_LESSON_DRAWER_MIN_FRAME, sideWidth + 240 + MIN_CHAT_WIDTH_COMPACT)
 			? "inline"
 			: "overlay";
-	const inlineLessonWidth = lessonDrawerMode === "inline" ? LESSON_DRAWER_WIDTH : 0;
+	const drawerMaxWidth = Math.min(560, frame - (lessonDrawerMode === "inline" ? sideWidth + MIN_CHAT_WIDTH_COMPACT : 32));
+	const lessonDrawerWidth = Math.min(drawerMaxWidth, Math.max(240, input.drawerWidth ?? LESSON_DRAWER_WIDTH));
+	const inlineLessonWidth = lessonDrawerMode === "inline" ? lessonDrawerWidth : 0;
 
 	if (!input.codeOpen) {
 		const effectiveSide = input.sideDocked ? Math.min(sideWidth, Math.max(240, frame - inlineLessonWidth - MIN_CHAT_WIDTH_COMPACT)) : 0;
@@ -79,7 +83,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 			codeMinWidth: MIN_CODE_WIDTH,
 			codeMaxWidth: MIN_CODE_WIDTH,
 			lessonDrawerMode,
-			lessonDrawerWidth: LESSON_DRAWER_WIDTH,
+			lessonDrawerWidth, drawerMaxWidth,
 			companionMode: input.sideDocked ? "single" : "none",
 			showCodePane: false,
 			showSidePane: input.sideDocked,
@@ -97,7 +101,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 			codeMinWidth: MIN_CODE_WIDTH,
 			codeMaxWidth: frame,
 			lessonDrawerMode,
-			lessonDrawerWidth: LESSON_DRAWER_WIDTH,
+			lessonDrawerWidth, drawerMaxWidth,
 			companionMode: input.sideDocked ? "tabbed" : "single",
 			showCodePane: !input.sideDocked || input.activeCompanionTab === "code",
 			showSidePane: input.sideDocked && input.activeCompanionTab === "side",
@@ -116,7 +120,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 			codeMinWidth: frame,
 			codeMaxWidth: frame,
 			lessonDrawerMode,
-			lessonDrawerWidth: Math.min(LESSON_DRAWER_WIDTH, frame - 32),
+			lessonDrawerWidth, drawerMaxWidth,
 			companionMode: input.sideDocked ? "tabbed" : "single",
 			showCodePane: !showingSide,
 			showSidePane: showingSide,
@@ -162,7 +166,7 @@ export function computeLessonWorkspaceLayout(input: LessonLayoutInput): LessonLa
 		codeMinWidth: MIN_CODE_WIDTH,
 		codeMaxWidth: maxCode,
 		lessonDrawerMode,
-		lessonDrawerWidth: LESSON_DRAWER_WIDTH,
+		lessonDrawerWidth, drawerMaxWidth,
 		companionMode,
 		showCodePane,
 		showSidePane,

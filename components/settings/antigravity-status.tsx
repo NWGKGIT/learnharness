@@ -9,7 +9,7 @@ import { Toggle } from "./controls";
 export function antigravityStatusLabel(status: AntigravityStatus | null): string {
 	switch (status?.state) {
 		case "not-found": return "Not found";
-		case "meets-minimum": return `Version ${status.version} · ${status.modelCount === undefined ? "meets minimum" : `${status.modelCount} ${status.modelCount === 1 ? "model" : "models"} discovered`}`;
+		case "meets-minimum": return `Detected · v${status.version} · ${status.modelCount === undefined ? "meets minimum" : `${status.modelCount} ${status.modelCount === 1 ? "model" : "models"} discovered`}`;
 		case "update-required": return `Version ${status.version} · update required`;
 		default: return "Version could not be checked";
 	}
@@ -110,9 +110,14 @@ export function AntigravityInstallationStatus() {
 				<Button type="button" size="xs" variant="outline" className="cursor-pointer disabled:cursor-not-allowed" disabled={busy} onClick={() => void refresh(true)} data-testid="antigravity-check-again">Check again</Button>
 			</div>
 			{!busy && status?.catalogError && <p role="alert" className="text-xs text-error">{status.catalogError}</p>}
-			<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install and sign in to Antigravity CLI (agy) in your terminal, then select a model in Models.</strong> LearnHarness starts it on demand; no background process required.</p>
-			<p className="text-xs leading-relaxed text-muted-foreground">Checks version and discovers models without inference—not a guarantee of quota or successful inference. Antigravity controls billing. Requires v{ANTIGRAVITY_MINIMUM_VERSION}+. <a href="https://antigravity.google/docs/getting-started" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Setup ↗</a></p>
-			<p className="text-xs leading-relaxed text-muted-foreground">Antigravity uses its native tool permissions. Actions already allowed by the CLI may not request LearnHarness approval.</p>
+			{!busy && status?.state === "not-found" && <p className="text-sm">Install Antigravity CLI (agy) and sign in from your terminal.</p>}
+			{!busy && status?.state === "update-required" && <p className="text-sm">Update Antigravity CLI to v{ANTIGRAVITY_MINIMUM_VERSION} or later.</p>}
+			<details className="text-xs leading-relaxed text-muted-foreground">
+				<summary className="cursor-pointer">Setup, billing and permissions</summary>
+				<p>Choose a model in Models. LearnHarness starts the CLI on demand. Discovery does not test inference or quota.</p>
+				<p>Antigravity controls billing and tool permissions. Actions allowed by the CLI may run without LearnHarness approval.</p>
+				<a href="https://antigravity.google/docs/getting-started" target="_blank" rel="noreferrer" className="underline">Setup guide</a>
+			</details>
 		</>}
 	</div>;
 }

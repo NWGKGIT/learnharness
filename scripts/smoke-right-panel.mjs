@@ -584,7 +584,7 @@ export function activate(ctx) {
 	await click(`${cover} [aria-label="Close"]`); await page.waitForSelector(cover, { hidden: true });
 	console.log("Native question and real panel controls own their local keys independently");
 	await goto("/chat/chat_panel_teach"); await actionReady();
-	await click('[data-testid="side-conversation-button"]'); await visible(helper); await page.type(helper, "Native retained draft");
+	await click('[data-testid="side-question-toggle"]'); await visible(helper); await page.type(helper, "Native retained draft");
 	await click('[aria-label="Dock side conversation"]'); await visible('[data-testid="side-thread-panel"]');
 	assert.equal(await check("Native-only split"), 352);
 	assert.equal(await page.$eval('[data-right-panel-header]', e => e.getBoundingClientRect().height), 60);
@@ -833,7 +833,7 @@ export function activate(ctx) {
 	assert.deepEqual(await tabTitles(), ['Showcase reader'], 'the native action remembers its exact session opening');
 	assert.deepEqual(await panelState(), { checked: false, selected: ['a'], confidence: 50 }, 'returning mounts fresh reader controls');
 	await click('[aria-label="Close Showcase reader"]');
-	await click('[data-testid="side-conversation-button"]'); await click('[aria-label="Dock side conversation"]'); await visible(panel);
+	await click('[data-testid="side-question-toggle"]'); await click('[aria-label="Dock side conversation"]'); await visible(panel);
 	for (let n = 0; n < 4; n++) await click('[aria-label="Panel proof"]');
 	await check('Many panel tabs');
 	const slot = '[data-right-panel-tab-slot]:not([hidden])';
@@ -1156,7 +1156,7 @@ export function activate(ctx) {
 	// Chrome must preserve real keyboard focus in an already-used fallback.
 	const reading = '[aria-label="Saved reading draft"]', docked = '[data-testid="side-thread-panel"]';
 	await click('[aria-label="Remembered panels"]'); await visible(reading);
-	await click('[data-testid="side-conversation-button"]'); await visible(helper);
+	await click('[data-testid="side-question-toggle"]'); await visible(helper);
 	await click('[aria-label="Dock side conversation"]'); await visible(docked);
 	assert.equal(await activeTitle(), 'Side question');
 	const savedPracticeSelection = () => page.evaluate(() => {
