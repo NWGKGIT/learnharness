@@ -1,12 +1,20 @@
 import { z } from "zod";
 import { createTree } from "./plan-tree.ts";
 import { weakObjectives, type LessonPhase, type LessonSession } from "./learning-session.ts";
+import type { RoadmapMode, SourceHeading, SourceRole } from "./source-structure.ts";
 
-export interface SourcePassage { id: string; text: string; location: string }
-export interface LearningSource { id: string; name: string; kind: "text" | "file" | "url"; url?: string; passages: SourcePassage[]; createdAt: string }
+export interface SourcePassage { id: string; text: string; location: string; page?: number }
+export interface LearningSource {
+	id: string; name: string; kind: "text" | "file" | "url"; url?: string; passages: SourcePassage[]; createdAt: string;
+	/** How the roadmap uses this source; missing = guessed from the name. */
+	role?: SourceRole;
+	/** PDF bookmarks resolved to pages (missing on sources ingested before bookmarks were read). */
+	headings?: SourceHeading[];
+}
 const text = z.string().trim().min(1).max(4000);
+export const MAX_LESSON_PASSAGES = 200;
 export const sourceRoadmapSchema = z.object({
-	lessons: z.array(z.object({ id: z.string().min(1).max(100), title: text, summary: text, objectives: z.array(text).min(1).max(20), passageIds: z.array(z.string()).min(1).max(40) }).strict()).min(1).max(100),
+	lessons: z.array(z.object({ id: z.string().min(1).max(100), title: text, summary: text, objectives: z.array(text).min(1).max(20), passageIds: z.array(z.string()).min(1).max(MAX_LESSON_PASSAGES) }).strict()).min(1).max(100),
 	edges: z.array(z.object({ from: z.string(), to: z.string() }).strict()).max(300),
 }).strict();
 export type SourceRoadmap = z.infer<typeof sourceRoadmapSchema>;
@@ -36,9 +44,15 @@ export interface SourceGoal {
 	lessonIds: Record<string, string>;
 	pinned?: boolean;
 	archived?: boolean;
+	/** The learner's priorities for the roadmap (what they want, what to skip). */
+	focus?: string;
 }
 
+/** A running roadmap generation, exposed live in the snapshot (never persisted). */
+export interface RoadmapJobProgress { mode: RoadmapMode; phase: "indexing" | "roadmap"; done: number; total: number }
+
 export interface SourceGoalSnapshot extends SourceGoal {
+	job?: RoadmapJobProgress;
 	restartLessonIds: string[];
 	lessonProgress: Record<string, RoadmapLessonProgress>;
 }
