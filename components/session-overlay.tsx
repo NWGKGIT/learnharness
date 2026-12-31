@@ -201,7 +201,10 @@ export function MermaidOverlay({
 	}, [fitZoom, box, size]);
 
 	const dragRef = useRef<{ px: number; py: number; x: number; y: number; moved: boolean } | null>(null);
+	const backdropPress = useRef<{ x: number; y: number } | null>(null);
 	const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+		backdropPress.current = image && e.button === 0 && e.target === e.currentTarget
+			? { x: e.clientX, y: e.clientY } : null;
 		if (e.button !== 0) return;
 		if ((e.target as HTMLElement).closest("button")) return;
 		if (atFloor) return;
@@ -213,6 +216,7 @@ export function MermaidOverlay({
 	const moveDrag = (e: React.PointerEvent<HTMLDivElement>) => {
 		const d = dragRef.current;
 		if (!d) return;
+		if (!d.moved && Math.hypot(e.clientX - d.px, e.clientY - d.py) < 4) return;
 		d.moved = true;
 		setView((v) =>
 			v.zoom <= fitZoom + 1e-9 ? v : { ...v, x: d.x + (e.clientX - d.px), y: d.y + (e.clientY - d.py) },
@@ -224,6 +228,10 @@ export function MermaidOverlay({
 			dragRef.current = null;
 			if (d.moved) userAdjustedRef.current = true;
 		}
+		const press = backdropPress.current;
+		backdropPress.current = null;
+		if (press && !d?.moved && e.type === "pointerup" && e.target === e.currentTarget &&
+			Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) onClose();
 		setPanning(false);
 		e.currentTarget.classList.remove("cursor-grabbing");
 	};

@@ -49,7 +49,7 @@ export function observeSelectionActions({ element, getActionElement, restoreAfte
 	element: HTMLElement;
 	getActionElement: () => HTMLElement | null;
 	restoreAfterScroll: boolean;
-	onSelection: (pointer: SelectionActionPoint | null) => void;
+	onSelection: (pointer: SelectionActionPoint | null) => boolean;
 	onDismiss: (reason: SelectionDismissReason) => void;
 }): { selectionChanged: () => void; cancel: () => void; dispose: () => void } {
 	const view = element.ownerDocument.defaultView!;
@@ -109,7 +109,13 @@ export function observeSelectionActions({ element, getActionElement, restoreAfte
 	// before it can claim the same event.
 	const keyDown = () => { pointerDown = false; };
 	const cancel = () => { if (shown || timer !== undefined || frame !== undefined || scrollTimer !== undefined) dismiss("cancel"); };
-	const contextMenu = () => dismiss("interaction");
+	const contextMenu = (event: MouseEvent) => {
+		pointerDown = gesture = false;
+		clearPending();
+		clearScroll();
+		shown = onSelection({ x: event.clientX, y: event.clientY });
+		if (shown) event.preventDefault();
+	};
 	const focusIn = (event: FocusEvent) => { if (shown && !onAction(event.target)) dismiss("interaction"); };
 	const scroll = () => {
 		if (pointerDown) return; // autoscroll while dragging keeps the gesture

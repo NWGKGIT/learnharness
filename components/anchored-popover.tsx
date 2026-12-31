@@ -44,7 +44,7 @@ function coveredByHost(anchor: HTMLElement, owner: InteractionLayer | null, cont
  * menu's arrow keys, automatic action dismissal, or settings scroll lock. */
 export function AnchoredPopover({
 	anchorRef, getAnchorRect, owner, opener, onExpire, onClose, onFocusOut,
-	preferredSide = "down", align = "right", gap, legacyPlacement = false, followAnchor = false,
+	preferredSide = "down", align = "right", gap, followAnchor = false,
 	focus = "content", initialFocusSelector, returnFocus = false, outsideAnchor = false, insideRef,
 	title, role = "dialog", testid, className, children,
 }: {
@@ -59,7 +59,6 @@ export function AnchoredPopover({
 	preferredSide?: PopupSide;
 	align?: PopupAlign;
 	gap?: number;
-	legacyPlacement?: boolean;
 	/** Recheck position-only moves independently of focus or expiry policy. */
 	followAnchor?: boolean;
 	focus?: "content" | "none";
@@ -118,7 +117,7 @@ export function AnchoredPopover({
 		if (!isInteractionElementVisible(anchor)) { closeLatest.current("dismiss"); return false; }
 		return true;
 	};
-	const placement = useAnchoredPlacement({ root, content: legacyPlacement ? undefined : content,
+	const placement = useAnchoredPlacement({ root, content,
 		anchorRef, getAnchorRect, preferredSide, align, gap, portal, trackAnchor: followAnchor ? track : undefined, suspended: hasCover() });
 
 	useLayoutEffect(() => {
@@ -198,7 +197,7 @@ export function AnchoredPopover({
 			className={`lh-no-drag outline-none ${className}`}
 			style={{ position: "fixed", zIndex: INTERACTION_LAYER_Z_BASE + layer.order,
 				...(placement ? { ...placement.style, maxHeight: placement.maxHeight, overflow: "auto" } :
-					{ left: 0, top: 0, maxWidth: legacyPlacement ? undefined : "calc(100vw - 16px)" }),
+					{ left: 0, top: 0, maxWidth: "calc(100vw - 16px)" }),
 				visibility: hidden ? "hidden" : undefined }}>
 			<div ref={content}>{children}</div>
 		</div>

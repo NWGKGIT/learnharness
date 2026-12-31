@@ -33,6 +33,20 @@ test("Chromium Range boundaries use the same tutor chunks for text and Markdown"
 		browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 			env: { PATH: process.env.PATH, HOME: home, TMPDIR: home }, userDataDir: home, headless: true, pipe: true, args: ["--disable-background-networking"] });
 		const page = await browser.newPage();
+		const actions = await browserModule("components/selection-actions.ts");
+		await page.setContent("<p>Selectable text</p>");
+		assert.deepEqual(await page.evaluate(async url => {
+			const { observeSelectionActions } = await import(url);
+			const element = document.querySelector("p");
+			const observer = observeSelectionActions({ element, getActionElement: () => null, restoreAfterScroll: true,
+				onSelection: () => !getSelection().isCollapsed, onDismiss() {} });
+			const click = () => element.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }));
+			const native = click();
+			getSelection().selectAllChildren(element);
+			const claimed = !click();
+			observer.dispose();
+			return [native, claimed, click()];
+		}, actions), [true, true, true]);
 		const table = "| Key |\n| --- |\n| **highlight** |";
 		const fence = "```demo\n| literal |\n7) literal code\n```";
 		const details = renderMarkdown("Detail start.\n\n<details><summary>Visible summary</summary><p>Closed detail text</p></details>\n\nDetail end.");

@@ -886,10 +886,25 @@ export function Chat({
 			const input = { type: "text" as const, text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}) };
 			if (clipboard?.files.length && input.images) assertClipboardSubmissionFits(chatId, input);
 			draftRef.current = captured;
-			const accepted = () => { if (composerEditRevision.current === capturedRevision && textRef.current.trim() === captured) applyText(""); clipboard?.accepted(); openingAccepted?.(); attempt.accepted(); };
 			attempt.deliver();
-			if (busyRef.current) return steer(prepared.content.text, prepared.content.images, accepted, attempt.refused);
-			return send(input, accepted, undefined, attempt.refused);
+			const original = textRef.current;
+			const clear = composerEditRevision.current === capturedRevision && original.trim() === captured;
+			if (clear) applyText("");
+			const clearedRevision = composerEditRevision.current;
+			let delivered = false;
+			const accepted = () => {
+				delivered = true;
+				if (draftRef.current === captured) draftRef.current = null;
+				clipboard?.accepted();
+				openingAccepted?.();
+				attempt.accepted();
+			};
+			const settled = () => {
+				if (!delivered && clear && composerEditRevision.current === clearedRevision) applyText(original);
+				attempt.refused();
+			};
+			if (busyRef.current) return steer(prepared.content.text, prepared.content.images, accepted, settled);
+			return send(input, accepted, undefined, settled);
 		});
 	};
 
