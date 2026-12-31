@@ -152,6 +152,7 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 					</Link>
 				)}
 			</div>
+			{outline && sections.length > 0 && <p className="text-sm text-muted-foreground">Ask for changes in chat, or lock these objectives to {entryPoint === "grill" ? "start the grill" : "begin the lesson"}.</p>}
 			{hasActions && (
 				<div className="flex flex-wrap items-center gap-2">
 					{phase === "quick-check" && (
@@ -177,7 +178,7 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 								void act({ type: "start-explanation" }, "Explain the first section comprehensively.")
 							}
 						>
-							Start explanation
+							Lock objectives
 						</Button>
 					)}
 					{phase === "review-gaps" && session.mode === "guided" && (
@@ -208,7 +209,7 @@ export function LessonControls({ session, error, disabled, act }: ReturnType<typ
 								)
 							}
 						>
-							{phase === "review-gaps" ? "Retest" : "Start grill"}
+							{outline ? "Lock objectives" : phase === "review-gaps" ? "Retest" : "Start grill"}
 						</Button>
 					)}
 				</div>

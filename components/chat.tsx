@@ -16,7 +16,7 @@ import {
 } from "./lesson-layout";
 import { SplitHandle } from "./ui/split-handle";
 import { SegmentedTabs } from "./ui/segmented-tabs";
-import { LessonPlan } from "./lesson-plan";
+import { isOutline, LessonOutline } from "./lesson-outline";
 import { lessonPlan, lessonPlanStatuses, userFacingTextOf } from "@/src/core";
 import { usePlugins } from "./plugins";
 import { PluginSubmissionRunner, SubmissionModelEpoch, type SubmissionAttempt } from "./plugin-submission-runner";
@@ -1369,8 +1369,7 @@ export function Chat({
 	const outlinePart = useMemo(() => {
 		if (!lessonSession?.sections.length) return;
 		for (let i = messages.length - 1; i >= 0; i--) {
-			const part = messages[i]!.parts.findLast(p => p.type === "tool-lesson_update" && p.state === "output-available"
-				&& (p.input as { action?: { type?: string } } | undefined)?.action?.type === "set-outline");
+			const part = messages[i]!.parts.findLast(isOutline);
 			if (part) return part;
 		}
 	}, [messages, lessonSession?.sections.length]);
@@ -2005,13 +2004,16 @@ export function Chat({
 					);
 				}
 				case "tool-lesson_state": return rendered(null, "plain-tool");
-				case "tool-lesson_update":
-					if (part !== outlinePart || !lessonSession) return rendered(null, "plain-tool");
-					return rendered(<div key={pi} className="my-3">
-						<h3 className="font-medium">Lesson outline</h3>
-						<LessonPlan session={lessonSession} onOpen={() => setPlanOpen(true)} />
-						{showOutlineAction && <LessonControls {...lesson} />}
-					</div>);
+				case "tool-lesson_update": {
+					if (!isOutline(part) || !lessonSession) return rendered(null, "plain-tool");
+					const previous = part !== outlinePart;
+					const sections = previous ? (part.input as { action: { sections?: typeof lessonSession.sections } }).action.sections : lessonSession.sections;
+					if (!sections?.length) return rendered(null, "plain-tool");
+					return rendered(<Fragment key={pi}>
+						<LessonOutline sections={sections} previous={previous} />
+						{!previous && showOutlineAction && <LessonControls {...lesson} />}
+					</Fragment>);
+				}
 				case "data-plan-block":
 					// A frozen snapshot — rendered as carried, never re-derived.
 					return rendered(<PlanBlock key={pi} data={part.data as PlanBlockData} onOpen={() => setPlanOpen(true)} />);
@@ -2400,7 +2402,10 @@ export function Chat({
 								</Fragment>
 							))}
 
-							{isLearningLesson && !showOutlineAction && <LessonControls {...lesson} />}
+							{isLearningLesson && !showOutlineAction && <>
+								{lessonSession?.phase === "outline" && lessonSession.sections.length > 0 && <LessonOutline sections={lessonSession.sections} />}
+								<LessonControls {...lesson} />
+							</>}
 
 							{/* THE placeholder, ACTION-gated (owner, optimistic round
 							    3, 2026-10-02): spinner + shimmered Thinking… from the
