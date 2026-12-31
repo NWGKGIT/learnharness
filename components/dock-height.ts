@@ -111,10 +111,7 @@ export function regionChrome(region: HTMLElement): number {
  * document order otherwise, the single question/problem scroll area. */
 export const DOCK_HEIGHT_REGION = "[data-dock-height-region], [data-dock-scroll-area]";
 
-/** Read natural geometry before writing any constraints. Cancel the shell's
- * animated height out of both ancestor measurements, then substitute its
- * natural content and borders. This stays valid during a WAAPI height morph
- * and when the outer viewport is already capped. */
+/** Measure the content separately from the already constrained viewport. */
 export function syncDockHeight(elements: DockHeightElements, expanded: boolean) {
 	const { column, block, viewport, body, shell, content } = elements;
 	// QuestionDock keeps a laid-out form in an invisible h-0 wrapper;
@@ -139,8 +136,6 @@ export function syncDockHeight(elements: DockHeightElements, expanded: boolean) 
 	// Overflow is visible in normal layouts: keep the shell's shadow intact.
 	// The stats/model toolbar is a sibling, never inside this overflow box.
 	viewport.style.overflowY = budget.scrollWholeContent ? "auto" : "visible";
-	// Clamp animated starting heights too, so a previous tall variant cannot
-	// paint above the column while morphing into a constrained layout.
 	shell.style.maxHeight = budget.scrollWholeContent ? "none" : `${budget.shellMaxHeight}px`;
 	return budget;
 }
@@ -156,7 +151,7 @@ interface DockHeightRefs {
 
 export function useDockHeight({
 	scrollRef, blockRef, viewportRef, bodyRef, shellRef, contentRef,
-	expanded, enabled, mode, onScrollbarInset, onHeight, onLayout,
+	expanded, enabled, mode, onScrollbarInset, onHeight,
 }: DockHeightRefs & {
 	expanded: boolean;
 	enabled: boolean;
@@ -165,8 +160,6 @@ export function useDockHeight({
 	onScrollbarInset: (inset: number) => void;
 	/** Settled visible block height, fed through the existing reserve policy. */
 	onHeight: (height: number) => void;
-	/** Constraints are applied before notifying an active opening morph. */
-	onLayout?: () => void;
 }) {
 	const measure = useCallback(() => {
 		const column = scrollRef.current;
@@ -184,19 +177,13 @@ export function useDockHeight({
 			viewport.style.removeProperty("overflow-y");
 			shell.style.removeProperty("max-height");
 		}
-		onLayout?.();
-		// ResizeObserver runs even when only a child field changed and React
-		// did not rerender DockOverlay. Keep its transcript reserve current,
-		// but never report a mid-morph height.
-		if (shell.getAnimations().length === 0) onHeight(block.getBoundingClientRect().height);
-	}, [scrollRef, blockRef, viewportRef, bodyRef, shellRef, contentRef, expanded, enabled, onScrollbarInset, onHeight, onLayout]);
+		onHeight(block.getBoundingClientRect().height);
+	}, [scrollRef, blockRef, viewportRef, bodyRef, shellRef, contentRef, expanded, enabled, onScrollbarInset, onHeight]);
 
-	// Imperative constraints land before the overlay's later layout effect
-	// measures its morph target/reserve, and before paint (including reveal).
 	useIsoLayoutEffect(measure);
 	useIsoLayoutEffect(() => {
 		// Ignore already-queued deliveries after variant replacement or Activity
-		// cleanup: old observers must never retarget a newer height animation.
+		// cleanup: old observers must never resize the new dock.
 		let active = true;
 		const observedMeasure = () => { if (active) measure(); };
 		const observer = new ResizeObserver(observedMeasure);

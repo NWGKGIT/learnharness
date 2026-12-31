@@ -555,8 +555,8 @@ Passing tests alone does not establish conceptual mastery.`;
 			className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden border-l border-border bg-background text-sm"
 		>
 			{/* Single unified 60px top bar: language/buffer left, concise actions + options menu right */}
-			<header className="flex h-15 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-				<div className="flex min-w-0 items-center gap-2">
+			<header className="lh-wco-gutter flex min-h-15 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+				<div className="flex min-w-0 flex-wrap items-center gap-2">
 					{layoutMode === "sheet" && (
 						<Button
 							type="button"
@@ -927,7 +927,7 @@ Passing tests alone does not establish conceptual mastery.`;
 			)}
 
 			{/* Spacious full-height CodeMirror 6 editor */}
-			<div className="relative flex min-h-48 flex-1 flex-col overflow-hidden">
+			<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
 				<CodeEditor
 					ref={editorRef}
 					key={key}
