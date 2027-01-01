@@ -69,7 +69,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { MenuShell } from "./menu-shell";
 import { LearningModePicker, learningModes } from "./learning-mode";
-import { PlanDiagram, PlanLayoutProbe, GRAPH_PAD, GLOW_REACH, usePlanLayout } from "./plan-block";
+import { PlanPopup, usePlanLayout } from "./plan-block";
 import { stashOpeningPrompt } from "./opening-prompt";
 import { SetupDialog } from "./setup-dialog";
 import { useServerEvent } from "./server-events";
@@ -77,8 +77,9 @@ import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm-dialog";
 import { Disclosure } from "./ui/disclosure";
 import { SegmentedTabs } from "./ui/segmented-tabs";
-import { GenerateRoadmapPanel } from "./sources/generate-roadmap-panel";
+import { formatModeEstimate, GenerateRoadmapPanel } from "./sources/generate-roadmap-panel";
 import { formatGenerationProgress, GenerationProgress } from "./sources/generation-progress";
+import { LessonMapSection } from "./sources/lesson-map-section";
 import { RoadmapFocusField } from "./sources/roadmap-focus-field";
 import { SOURCE_ROLE_LABELS, SourceRoleSelect } from "./sources/source-role-select";
 
@@ -477,6 +478,7 @@ export function SourcesWorkspace() {
 	const [focusedLessonId, setFocusedLessonId] = useState<string | null>(null);
 	const [expandedLessons, setExpandedLessons] = useState<Set<string>>(() => new Set());
 	const [mapOpen, setMapOpen] = useState(true);
+	const [mapExpanded, setMapExpanded] = useState(false);
 	const [selectedSourceId, setSelectedSourceId] = useState<string>("");
 	const [readerFormat, setReaderFormat] = useState<ReaderFormat>("formatted");
 	const [passageSearch, setPassageSearch] = useState("");
@@ -613,6 +615,7 @@ export function SourcesWorkspace() {
 	// Reset goal-scoped view state when switching goals.
 	useEffect(() => {
 		setFocusedLessonId(null);
+		setMapExpanded(false);
 		setPassageSearch("");
 		setHighlightedPassageId(null);
 		setReturnToRoadmap(false);
@@ -1378,7 +1381,7 @@ export function SourcesWorkspace() {
 					{renderGoalList(mobileGoalsOpen ? undefined : goalSearchInputRef)}
 				</aside>
 
-				<main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+				<main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
 					{!goal ? (
 						<div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
 							<div className="flex size-11 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground">
@@ -1543,12 +1546,12 @@ export function SourcesWorkspace() {
 											</div>
 										)}
 
-										{!goal.lockedAt && goal.sources.length > 0 && goal.status !== "generating" && (
+										{!goal.roadmap && !goal.lockedAt && goal.sources.length > 0 && goal.status !== "generating" && (
 											<GenerateRoadmapPanel
 												sources={goal.sources}
 												focusValue={goalFocusDraft}
 												savedFocus={goal.focus ?? ""}
-												hasRoadmap={Boolean(goal.roadmap)}
+												hasRoadmap={false}
 												mode={selectedMode}
 												disabled={!editable}
 												onModeChange={(next) =>
@@ -1564,23 +1567,12 @@ export function SourcesWorkspace() {
 											/>
 										)}
 
-										{goal.lockedAt && goal.focus && (
-											<RoadmapFocusField
-												value={goal.focus}
-												savedValue={goal.focus}
-												disabled
-												locked
-												onChange={() => {}}
-												onSave={() => {}}
-											/>
-										)}
-
 										{!goal.roadmap && goal.status !== "generating" && goal.sources.length === 0 && (
 											<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/30 px-6 py-12 text-center">
 												<h3 className="font-prose text-base font-medium text-foreground">
 													No materials yet
 												</h3>
-												<p className="max-w-md font-prose text-sm text-muted-foreground">
+												<p className="max-w-md font-prose text-sm text-pretty text-muted-foreground">
 													Add files, pasted notes, or webpages first.
 												</p>
 												<Button type="button" size="sm" onClick={() => switchTab("add")}>
@@ -1614,88 +1606,25 @@ export function SourcesWorkspace() {
 													</div>
 												)}
 
-												{/* Draft Lock Callout */}
-												{!goal.lockedAt && (
-													<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/70 px-4 py-3">
-														<p className="font-prose text-sm text-muted-foreground">
-															Review the roadmap and citations, then lock to begin learning.
-														</p>
-														<Button
-															type="button"
-															size="sm"
-															disabled={!editable}
-															onClick={() => setLockDialogOpen(true)}
-														>
-															<LockIcon aria-hidden="true" className="size-3.5" />
-															Lock &amp; start learning
-														</Button>
-													</div>
-												)}
-
-												{/* Collapsible Interactive Roadmap Diagram */}
-												<section
-													aria-label="Roadmap diagram"
-													className="rounded-xl border border-border/70 bg-card/30 px-4 py-3"
-												>
-													<div className="flex flex-wrap items-center justify-between gap-2">
-														<button
-															type="button"
-															aria-expanded={mapOpen}
-															onClick={() => setMapOpen((v) => !v)}
-															className="inline-flex items-center gap-1.5 font-ui text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
-														>
-															{mapOpen ? (
-																<ChevronDownIcon className="size-3.5" aria-hidden="true" />
-															) : (
-																<ChevronRightIcon className="size-3.5" aria-hidden="true" />
-															)}
-															Lesson map
-														</button>
-														{mapOpen && goal.lockedAt && (
-															<div className="flex items-center gap-3 font-ui text-[11px] text-muted-foreground">
-																<span className="inline-flex items-center gap-1.5">
-																	<span className="size-2 border border-line-strong bg-background" />
-																	Complete
-																</span>
-																<span className="inline-flex items-center gap-1.5">
-																	<span className="size-2 border border-line-strong bg-warning/40" />
-																	Active
-																</span>
-																<span className="inline-flex items-center gap-1.5">
-																	<span className="size-2 border border-border bg-card" />
-																	Upcoming
-																</span>
-															</div>
-														)}
-													</div>
-													{mapOpen && (
-														<div className="relative mt-3 overflow-x-auto py-1">
-															<PlanDiagram
-																layout={roadmapPlan.layout}
-																nodes={goal.roadmap.lessons}
-																edges={goal.roadmap.edges}
-																statusOf={diagramStatusOf}
-																glowId={focusedLessonId ?? (goal.lockedAt ? nextLesson?.id ?? null : null)}
-																markerId={marker}
-																pad={Math.max(GRAPH_PAD + 16, GLOW_REACH)}
-																textCap={appearance.proseFontSize}
-																nodeLink={(id) => ({ href: `#lesson-${id}`, label: "Focus lesson" })}
-																onNodeClick={(href, event) => {
-																	event.preventDefault();
-																	const id = href.replace(/^#lesson-/, "");
-																	focusLesson(id, true);
-																}}
-															/>
-															<PlanLayoutProbe probe={roadmapPlan.probe} />
-														</div>
-													)}
-												</section>
+												<LessonMapSection
+													roadmap={goal.roadmap}
+													roadmapPlan={roadmapPlan}
+													open={mapOpen}
+													locked={Boolean(goal.lockedAt)}
+													statusOf={diagramStatusOf}
+													glowId={focusedLessonId ?? (goal.lockedAt ? nextLesson?.id ?? null : null)}
+													markerId={marker}
+													textCap={appearance.proseFontSize}
+													onToggleOpen={() => setMapOpen((v) => !v)}
+													onExpand={() => setMapExpanded(true)}
+													onFocusLesson={(id) => focusLesson(id, true)}
+												/>
 
 												{/* Compact Collapsible Lessons List with Expand All / Collapse All */}
 												<section aria-label="Roadmap lessons" className="space-y-2.5">
 													<div className="flex items-center justify-between gap-2 px-1">
-														<h3 className="font-ui text-xs uppercase tracking-wider text-muted-foreground">
-															Lessons · {goal.roadmap.lessons.length}
+														<h3 className="font-ui text-xs font-medium tabular-nums text-muted-foreground">
+															Lessons ({goal.roadmap.lessons.length})
 														</h3>
 														<Button
 															type="button"
@@ -1740,11 +1669,13 @@ export function SourcesWorkspace() {
 																			onClick={() => toggleLessonExpanded(lesson.id)}
 																			className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
 																		>
-																			{isExpanded ? (
-																				<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-																			) : (
-																				<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-																			)}
+																			<ChevronRightIcon
+																				className={cn(
+																					"size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+																					isExpanded && "rotate-90 text-foreground",
+																				)}
+																				aria-hidden="true"
+																			/>
 																			<span className="w-4 shrink-0 font-ui text-xs tabular-nums text-muted-foreground/70">
 																				{index + 1}
 																			</span>
@@ -1752,7 +1683,7 @@ export function SourcesWorkspace() {
 																				{lesson.title}
 																			</h4>
 																			<LessonStatusBadge progress={progress} locked={Boolean(goal.lockedAt)} />
-																			<span className="ml-auto hidden shrink-0 font-ui text-[11px] text-muted-foreground sm:inline">
+																			<span className="ml-auto hidden shrink-0 font-ui text-[11px] tabular-nums text-muted-foreground sm:inline">
 																				{plural(lesson.passageIds.length, "passage")}
 																			</span>
 																		</button>
@@ -1786,16 +1717,16 @@ export function SourcesWorkspace() {
 
 																	{isExpanded && (
 																		<div className="space-y-3 border-t border-border/40 bg-background/40 px-4 py-3 pl-11">
-																			<p className="font-prose text-sm leading-relaxed text-muted-foreground">
+																			<p className="font-prose text-sm leading-relaxed text-pretty text-muted-foreground">
 																				{lesson.summary}
 																			</p>
 
 																			{lesson.objectives.length > 0 && (
 																				<div className="space-y-1">
-																					<p className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+																					<p className="font-ui text-xs font-medium tabular-nums text-muted-foreground">
 																						Objectives
 																						{progress && goal.lockedAt && progress.totalObjectives > 0
-																							? ` · ${progress.masteredObjectives}/${progress.totalObjectives}`
+																							? ` (${progress.masteredObjectives}/${progress.totalObjectives})`
 																							: ""}
 																					</p>
 																					<ul className="list-disc space-y-1 pl-4 font-prose text-xs text-foreground/85">
@@ -1808,7 +1739,7 @@ export function SourcesWorkspace() {
 
 																			{lesson.passageIds.length > 0 && (
 																				<div className="space-y-1.5">
-																					<p className="font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+																					<p className="font-ui text-xs font-medium text-muted-foreground">
 																						Citations
 																					</p>
 																					<div className="flex flex-wrap items-center gap-1.5">
@@ -1853,6 +1784,50 @@ export function SourcesWorkspace() {
 														})}
 													</div>
 												</section>
+
+												{!goal.lockedAt && goal.status !== "generating" && goal.sources.length > 0 && (
+													<Disclosure
+														variant="subtle"
+														title="Regenerate options"
+														meta={
+															<span className="tabular-nums">
+																{selectedMode === "skim" ? "Skim" : "Deep read"} · {formatModeEstimate(goal.sources, selectedMode)}
+															</span>
+														}
+														triggerClassName="font-ui text-xs font-medium text-muted-foreground"
+													>
+														<GenerateRoadmapPanel
+															embedded
+															sources={goal.sources}
+															focusValue={goalFocusDraft}
+															savedFocus={goal.focus ?? ""}
+															hasRoadmap
+															mode={selectedMode}
+															disabled={!editable}
+															onModeChange={(next) =>
+																setModeByGoal((prev) => ({ ...prev, [goal.id]: next }))
+															}
+															onFocusChange={(next) =>
+																setFocusDraftByGoal((prev) => ({ ...prev, [goal.id]: next }))
+															}
+															onSaveFocus={() => {
+																if (goal) void saveGoalFocus(goal, goalFocusDraft);
+															}}
+															onGenerate={(mode) => void handleGenerateRoadmap(mode)}
+														/>
+													</Disclosure>
+												)}
+
+												{goal.lockedAt && goal.focus && (
+													<RoadmapFocusField
+														value={goal.focus}
+														savedValue={goal.focus}
+														disabled
+														locked
+														onChange={() => {}}
+														onSave={() => {}}
+													/>
+												)}
 											</>
 										)}
 									</div>
@@ -2453,6 +2428,20 @@ export function SourcesWorkspace() {
 									</div>
 								)}
 							</div>
+							{mapExpanded && goal.roadmap && (
+								<PlanPopup
+									messages={[]}
+									treeOverride={{ version: goal.revision, nodes: goal.roadmap.lessons, edges: goal.roadmap.edges }}
+									statusOfOverride={diagramStatusOf}
+									glowIdOverride={focusedLessonId ?? (goal.lockedAt ? nextLesson?.id ?? null : null)}
+									nodeLink={(id) => ({ href: `#lesson-${id}`, label: "Focus lesson" })}
+									onFollowNode={(href) => {
+										setMapExpanded(false);
+										focusLesson(href.replace(/^#lesson-/, ""), true);
+									}}
+									onClose={() => setMapExpanded(false)}
+								/>
+							)}
 						</>
 					)}
 				</main>
@@ -2469,7 +2458,7 @@ export function SourcesWorkspace() {
 				}
 			>
 				<div className="flex items-center justify-between border-b border-border px-3 py-3">
-					<h2 className="font-ui text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+					<h2 className="font-ui text-xs font-medium text-muted-foreground">
 						Goals
 					</h2>
 					<button
@@ -2671,7 +2660,7 @@ export function SourcesWorkspace() {
 					<>
 						<div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
 							<div className="min-w-0 space-y-1">
-								<p className="truncate font-ui text-[11px] uppercase tracking-wider text-muted-foreground">
+								<p className="truncate font-ui text-xs font-medium text-muted-foreground">
 									{citationDrawer.lessonTitle}
 								</p>
 								{activeCitation ? (

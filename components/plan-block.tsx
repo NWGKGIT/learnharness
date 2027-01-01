@@ -598,8 +598,10 @@ const POPUP_PAD = GLOW_REACH;
  * territory. Surface 80% + blur (owner decision): the transcript ghosts
  * through while the focus owns the session area.
  */
-export function PlanPopup({ messages, onClose, treeOverride, statusesOverride, nodeLink, onFollowNode }: {
+export function PlanPopup({ messages, onClose, treeOverride, statusesOverride, statusOfOverride, glowIdOverride, nodeLink, onFollowNode }: {
 	treeOverride?: PlanTree; statusesOverride?: ReturnType<typeof derivePlanStatuses>;
+	statusOfOverride?: (id: string) => PlanNodeStatus;
+	glowIdOverride?: string | null;
 	messages: readonly PopupMessage[];
 	onClose: () => void;
 	nodeLink?: (id: string) => { href: string; label: string } | undefined;
@@ -607,10 +609,11 @@ export function PlanPopup({ messages, onClose, treeOverride, statusesOverride, n
 }) {
 	const tree = useMemo(() => treeOverride ?? latestTree(messages), [messages, treeOverride]);
 	const statuses = useMemo(
-		() => statusesOverride ?? (tree ? derivePlanStatuses(tree, messages as Parameters<typeof derivePlanStatuses>[1]) : null),
-		[tree, messages, statusesOverride],
+		() => statusesOverride ?? (statusOfOverride ? null : tree ? derivePlanStatuses(tree, messages as Parameters<typeof derivePlanStatuses>[1]) : null),
+		[tree, messages, statusesOverride, statusOfOverride],
 	);
-	const statusOf = (id: string): PlanNodeStatus => (statuses ? derivedNodeStatus(statuses, id) : "upcoming");
+	const statusOf = (id: string): PlanNodeStatus => (statusOfOverride ? statusOfOverride(id) : statuses ? derivedNodeStatus(statuses, id) : "upcoming");
+	const glowId = glowIdOverride !== undefined ? glowIdOverride : (statuses?.current ?? null);
 
 	const rootRef = useRef<HTMLDivElement>(null);
 	const layer = usePageSurfaceLayer({
@@ -791,7 +794,7 @@ export function PlanPopup({ messages, onClose, treeOverride, statusesOverride, n
 								nodes={tree.nodes}
 								edges={tree.edges}
 								statusOf={statusOf}
-								glowId={statuses?.current ?? null}
+								glowId={glowId}
 								markerId={markerId}
 								pad={POPUP_PAD}
 								nodeLink={nodeLink}

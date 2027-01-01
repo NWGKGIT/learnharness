@@ -9,9 +9,21 @@ import {
 	type LearningSource,
 	type RoadmapMode,
 } from "@/src/core";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { SegmentedTabs, type SegmentedTabOption } from "../ui/segmented-tabs";
 import { RoadmapFocusField } from "./roadmap-focus-field";
+
+export function formatModeEstimate(sources: LearningSource[], mode: RoadmapMode): string {
+	const size = goalSize(sources);
+	const effectiveMode: RoadmapMode = mode === "deep" && !deepAllowed(sources) ? "skim" : mode;
+	const calls = estimateCalls(sources, effectiveMode);
+	const pageLabel = `${size.passages.toLocaleString("en-US")} ${size.passages === 1 ? "page" : "pages"}`;
+	const callLabel = effectiveMode === "skim"
+		? "1 model call"
+		: `~${calls.toLocaleString("en-US")} model ${calls === 1 ? "call" : "calls"}`;
+	return `${pageLabel} · ${callLabel}`;
+}
 
 export function GenerateRoadmapPanel({
 	sources,
@@ -20,6 +32,7 @@ export function GenerateRoadmapPanel({
 	hasRoadmap,
 	mode,
 	disabled,
+	embedded = false,
 	onModeChange,
 	onFocusChange,
 	onSaveFocus,
@@ -31,28 +44,27 @@ export function GenerateRoadmapPanel({
 	hasRoadmap: boolean;
 	mode: RoadmapMode;
 	disabled: boolean;
+	embedded?: boolean;
 	onModeChange: (mode: RoadmapMode) => void;
 	onFocusChange: (focus: string) => void;
 	onSaveFocus: () => void;
 	onGenerate: (mode: RoadmapMode) => void;
 }) {
-	const size = goalSize(sources);
 	const canDeep = deepAllowed(sources);
 	const effectiveMode: RoadmapMode = mode === "deep" && !canDeep ? "skim" : mode;
-	const calls = estimateCalls(sources, effectiveMode);
 
 	const modeOptions: readonly SegmentedTabOption<RoadmapMode>[] = [
 		{ value: "skim", label: "Skim", disabled },
 		{ value: "deep", label: "Deep read", disabled: disabled || !canDeep },
 	];
 
-	const pageLabel = `${size.passages.toLocaleString("en-US")} ${size.passages === 1 ? "page" : "pages"}`;
-	const callLabel = effectiveMode === "skim"
-		? "1 model call"
-		: `~${calls.toLocaleString("en-US")} model ${calls === 1 ? "call" : "calls"}`;
-
 	return (
-		<div className="space-y-4 rounded-xl border border-border/80 bg-card/40 p-4">
+		<div
+			className={cn(
+				"space-y-4",
+				!embedded && "rounded-xl border border-border/80 bg-card/40 p-4",
+			)}
+		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-3">
 					<SegmentedTabs
@@ -63,7 +75,7 @@ export function GenerateRoadmapPanel({
 						onChange={onModeChange}
 					/>
 					<span className="font-ui text-xs tabular-nums text-muted-foreground">
-						{pageLabel} · {effectiveMode === "skim" ? "Skim" : "Deep read"} · {callLabel}
+						{formatModeEstimate(sources, effectiveMode)}
 					</span>
 				</div>
 				<Button
